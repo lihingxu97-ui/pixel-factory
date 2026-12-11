@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>像素工坊：供应链物语 v0.3</title>
+  <style>
+    :root {
+      --bg-base: #11131b;
+      --bg-panel: #1a1d2a;
+      --bg-card: #222638;
+      --border: #363c57;
+      --border-light: #4b5375;
+      --amber: #f59e0b;
+      --amber-light: #fbbf24;
+      --teal: #14b8a6;
+      --teal-light: #2dd4bf;
+      --rose: #f43f5e;
+      --emerald: #10b981;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 2px solid var(--border-light);
+      background: var(--bg-card);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+      transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    .btn-amber { background: linear-gradient(180deg, #f59e0b, #d97706); border-color: #fbbf24; color: #11131b; }
+    .btn-teal { background: linear-gradient(180deg, #14b8a6, #0d9488); border-color: #2dd4bf; color: #0f172a; }
+    .btn-rose { background: rgba(136, 19, 55, 0.8); border-color: #be123c; color: #fecdd3; }
+    .btn-pause-active { background: linear-gradient(180deg, #f43f5e, #e11d48); border-color: #fda4af; color: #fff; }
+
+    /* 顶部 HUD */
+    header {
+      background: #0c0e15;
+      border-bottom: 2px solid #282d42;
+      padding: 8px 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .wrap { max-width: 1320px; width: 100%; margin: 0 auto; }
+    .hud-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .hud-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand h1 { font-size: 15px; font-weight: 800; color: var(--amber-light); }
+    .brand-sub { font-size: 11px; color: var(--text-muted); }
+
+    .stat-pill {
+      background: var(--bg-panel);
+      border: 2px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .stat-label { font-size: 10px; color: var(--text-muted); line-height: 1; }
+    .stat-val { font-size: 13px; font-weight: 800; color: var(--amber-light); }
+    .bar-track { width: 100px; height: 6px; background: #0b0d14; border-radius: 3px; overflow: hidden; margin-top: 3px; }
+    .bar-fill { height: 100%; background: var(--teal-light); transition: width 0.2s, background 0.2s; }
+
+    /* 仓库满载闪烁告警 */
+    .wh-warn { border-color: var(--amber) !important; }
+    .wh-full { border-color: var(--rose) !important; background: rgba(136, 19, 55, 0.45) !important; animation: blinkRed 1s infinite; }
+    @keyframes blinkRed { 0%,100% { box-shadow: 0 0 0 rgba(244,63,94,0); } 50% { box-shadow: 0 0 12px rgba(244,63,94,0.65); } }
+
+    /* 渲染/暂停状态徽章 */
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 6px; border: 2px solid;
+      font-size: 12px; font-weight: 700;
+    }
+    .status-on { background: rgba(19, 78, 74, 0.55); border-color: rgba(45, 212, 191, 0.6); color: #5eead4; }
+    .status-off { background: rgba(120, 53, 15, 0.5); border-color: rgba(251, 191, 36, 0.6); color: #fcd34d; }
+    .status-paused { background: rgba(136, 19, 55, 0.65); border-color: rgba(251, 113, 133, 0.8); color: #fda4af; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .dot-pulse { animation: pulse 1.4s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .milestone-bar {
+      margin-top: 7px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 6px;
+      padding: 5px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12px;
+    }
+    .milestone-tag {
+      background: var(--amber); color: #11131b; font-weight: 800; font-size: 10px;
+      padding: 2px 6px; border-radius: 4px; white-space: nowrap;
+    }
+
+    /* 导航栏 */
+    nav { background: #151824; border-bottom: 2px solid #282d42; padding: 6px 12px; }
+    .nav-inner { display: flex; flex-wrap: wrap; gap: 6px; }
+    .nav-tab {
+      background: transparent; border: 2px solid transparent; color: var(--text-muted);
+      padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .nav-tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .nav-tab.active {
+      background: var(--bg-card); border-color: var(--amber); color: var(--amber-light);
+      box-shadow: 0 3px 0 rgba(0,0,0,0.4);
+    }
+
+    main { flex: 1; padding: 12px; }
+    .hidden { display: none !important; }
+
+    /* 生产区布局 */
+    .prod-layout { display: grid; grid-template-columns: 315px 1fr; gap: 12px; align-items: start; }
+    @media (max-width: 1020px) { .prod-layout { grid-template-columns: 1fr; } }
+
+    .cat-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 8px; }
+    .cat-tab {
+      padding: 5px 2px; font-size: 11px; font-weight: 700; text-align: center;
+      border-radius: 5px; border: 1px solid var(--border); background: #141722;
+      color: var(--text-muted); cursor: pointer;
+    }
+    .cat-tab.active { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: var(--amber-light); }
+
+    .tool-list { display: flex; flex-direction: column; gap: 6px; }
+    .tool-card {
+      width: 100%; text-align: left; padding: 8px 10px; border-radius: 6px;
+      border: 2px solid var(--border); background: #141722; color: var(--text);
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .tool-card:hover { border-color: var(--border-light); background: var(--bg-card); }
+    .tool-card.active { border-color: var(--amber); background: rgba(245, 158, 11, 0.14); box-shadow: 0 0 0 1px var(--amber); }
+    .tool-title { font-size: 12px; font-weight: 800; display: flex; align-items: center; gap: 5px; }
+    .size-tag { font-size: 10px; padding: 1px 4px; border-radius: 3px; background: #262c40; color: var(--teal-light); font-weight: 700; }
+    .tool-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .tool-cost { font-size: 12px; font-weight: 800; color: var(--amber-light); white-space: nowrap; }
+
+    .canvas-panel { padding: 10px; background: #131620; display: flex; flex-direction: column; align-items: center; }
+    .canvas-header {
+      width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--text-muted);
+    }
+    #canvas-wrap {
+      width: 100%; overflow-x: auto; display: flex; justify-content: center;
+      background: #0b0d14; border: 2px solid #2e344d; border-radius: 6px; padding: 6px;
+    }
+    canvas { image-rendering: pixelated; display: block; cursor: crosshair; max-width: 100%; height: auto; }
+
+    /* 通用卡片与表格 */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 820px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+    .card {
+      background: #141722; border: 2px solid var(--border); border-radius: 6px;
+      padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    }
+    .card-owned { border-color: var(--teal); background: rgba(19, 78, 74, 0.2); }
+    .card-active { border-color: var(--amber); background: rgba(120, 53, 15, 0.15); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px; text-align: left; border-bottom: 1px solid #262b40; }
+    th { color: var(--text-muted); font-weight: 700; border-bottom: 2px solid var(--border); }
+
+    /* 商会客厅 */
+    .social-layout { display: grid; grid-template-columns: 340px 1fr; gap: 14px; }
+    @media (max-width: 900px) { .social-layout { grid-template-columns: 1fr; } }
+    .portrait-box {
+      background: linear-gradient(180deg, #222842 0%, #131622 100%);
+      border: 2px solid var(--border); border-radius: 8px; padding: 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .dialogue-box {
+      background: #121520; border: 2px solid var(--border-light); border-radius: 8px;
+      padding: 16px; min-height: 175px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+
+    /* Toast 与 Modal */
+    #toast-wrap {
+      position: fixed; bottom: 16px; right: 16px; z-index: 60;
+      display: flex; flex-direction: column; gap: 8px; max-width: 340px; pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto; padding: 9px 12px; border-radius: 6px; border: 2px solid;
+      font-size: 12px; font-weight: 700; box-shadow: 0 6px 16px rgba(0,0,0,0.5);
+    }
+    .toast-teal { background: #102a2b; border-color: var(--teal); color: #ccfbf1; }
+    .toast-amber { background: #2d200d; border-color: var(--amber); color: #fef3c7; }
+    .toast-rose { background: #31121c; border-color: var(--rose); color: #ffe4e6; }
+
+    #modal-mask {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 70;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box { max-width: 380px; width: 100%; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部 HUD -->
+  <header>
+    <div class="wrap">
+      <div class="hud-row">
+        <div class="hud-group">
+          <div class="brand">
+            <span style="font-size:22px">🏭</span>
+            <div>
+              <h1>像素工坊：供应链物语 <span style="font-size:11px;color:var(--teal-light)">v0.3</span></h1>
+              <div class="brand-sub">16×10 多格建筑重构 · 仓库爆仓机制</div>
+            </div>
+          </div>
+
+          <div class="stat-pill">
+            <span style="font-size:15px">💰</span>
+            <div>
+              <div class="stat-label">资金</div>
+              <div id="hud-gold" class="stat-val mono">300G</div>
+            </div>
+          </div>
+
+          <!-- 全局仓库容量进度条 -->
+          <div id="hud-wh-pill" class="stat-pill" title="仓库满时成品出口亮红灯并堵塞产线，可去交易区卖货或建造中转仓库扩容">
+            <span style="font-size:15px">📦</span>
+            <div>
+              <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;">
+                <span style="font-weight:700">仓库</span>
+                <span id="hud-wh-text" class="mono" style="font-weight:800;color:var(--teal-light)">0 / 30</span>
+              </div>
+              <div class="bar-track" style="width:110px;">
+                <div id="hud-wh-bar" class="bar-fill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat-pill">
+            <span style="font-size:15px">📅</span>
+            <div>
+              <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;">
+                <span id="hud-date" style="font-weight:700">第1年 1月</span>
+                <span id="hud-month-sec" class="mono" style="color:var(--text-muted)">40s</span>
+              </div>
+              <div class="bar-track" style="width:86px;"><div id="hud-month-bar" class="bar-fill" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div id="status-badge" class="status-badge status-on mono">
+            <span id="status-dot" class="dot dot-pulse" style="background:var(--teal-light)"></span>
+            <span id="status-text">⚡ 渲染中 (Canvas ON)</span>
+            <span style="opacity:0.4">|</span>
+            <span id="hud-ipm" style="color:var(--amber-light)">0 件/分</span>
+          </div>
+
+          <button id="btn-pause" onclick="togglePause()" class="btn btn-amber" title="空格键 Space 快捷暂停/继续">
+            ⏸️ 暂停 (Space)
+          </button>
+          <button id="btn-speed" onclick="toggleSpeed()" class="btn mono">⏩ 1x</button>
+          <button onclick="openResetModal()" class="btn btn-rose">↺ 重置</button>
+        </div>
+      </div>
+
+      <!-- 爆仓紧急告警横幅 -->
+      <div id="wh-full-banner" class="hidden" style="margin-top:6px;background:rgba(136,19,55,0.65);border:1px solid var(--rose);border-radius:6px;padding:5px 10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#fecdd3;">
+        <span>🚨 <b>仓库已满！</b>成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或建造【中转仓库】扩容！</span>
+        <button onclick="switchTab('market')" class="btn btn-sm btn-amber">立即去卖货</button>
+      </div>
+
+      <!-- 引导目标条 -->
+      <div class="milestone-bar">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="milestone-tag">当前目标</span>
+          <span id="milestone-text" style="color:#fde68a">1. 观察左侧 2×1 电动熔炼炉运转，前往【交易区】卖掉铁锭赚取资金！</span>
+        </div>
+        <span id="milestone-step" class="mono" style="color:var(--amber-light);font-weight:700;white-space:nowrap">阶段 1/4</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 5大导航标签 -->
+  <nav>
+    <div class="wrap nav-inner">
+      <button onclick="switchTab('production')" id="tab-production" class="nav-tab active">🏭 生产区</button>
+      <button onclick="switchTab('market')" id="tab-market" class="nav-tab">📦 交易区</button>
+      <button onclick="switchTab('contracts')" id="tab-contracts" class="nav-tab">📜 大宗与地产</button>
+      <button onclick="switchTab('research')" id="tab-research" class="nav-tab">🔬 研究所</button>
+      <button onclick="switchTab('social')" id="tab-social" class="nav-tab">💬 商会客厅</button>
+    </div>
+  </nav>
+
+  <!-- 主内容区 -->
+  <main class="wrap">
+
+    <!-- ==================== 1. 生产区 ==================== -->
+    <section id="view-production" class="prod-layout">
+      <!-- 左侧 4 大分类建筑目录 -->
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="panel" style="padding:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <span style="font-weight:800;color:var(--amber-light);font-size:13px;">🛠️ 建筑目录 (4大分类)</span>
+            <button onclick="rotateDir()" class="btn btn-sm" title="按 R 键旋转方向">
+              旋转 (R): <span id="hud-dir" class="mono" style="color:var(--amber-light);font-size:13px;">→</span>
+            </button>
+          </div>
+
+          <div class="cat-tabs">
+            <button onclick="selectCategory('io')" id="cat-io" class="cat-tab active">进出口</button>
+            <button onclick="selectCategory('belt')" id="cat-belt" class="cat-tab">传送带</button>
+            <button onclick="selectCategory('prod')" id="cat-prod" class="cat-tab">生产建筑</button>
+            <button onclick="selectCategory('func')" id="cat-func" class="cat-tab">功能建筑</button>
+          </div>
+
+          <div id="tool-list" class="tool-list"></div>
+
+          <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);display:flex;gap:6px;">
+            <button onclick="selectTool('demolish')" id="btn-demolish" class="btn btn-sm" style="flex:1;">🗑️ 拆除工具 (100%返还)</button>
+            <button onclick="openClearModal()" class="btn btn-sm btn-rose">清空</button>
+          </div>
+        </div>
+
+        <!-- 格子检查器 -->
+        <div class="panel" style="padding:10px;">
+          <div style="font-weight:700;color:var(--teal-light);font-size:12px;margin-bottom:5px;">🔍 格子检查器与操作指南</div>
+          <div id="tile-inspector" style="font-size:12px;color:var(--text-muted);min-height:76px;">
+            移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
+          </div>
+          <div style="margin-top:8px;padding-top:6px;border-top:1px solid #262b40;font-size:11px;color:var(--text-dim);line-height:1.6;">
+            • <b style="color:var(--teal-light)">青色 IN</b> = 入口方位，<b style="color:var(--amber-light)">琥珀 OUT</b> = 出口方位<br/>
+            • <b style="color:var(--text-muted)">Space</b> 暂停规划 · <b style="color:var(--text-muted)">R 键</b> 旋转 · <b style="color:var(--text-muted)">右键</b> 整座拆除
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧 16x10 Canvas 工厂棋盘 -->
+      <div class="panel canvas-panel">
+        <div class="canvas-header">
+          <span>工厂棋盘 <b class="mono" style="color:var(--text)">16 × 10</b>（每格 44px · 纯网格无物理引擎）</span>
+          <div style="display:flex;gap:12px;font-size:11px;">
+            <span>传送带速度: <b id="quick-belt-spd" class="mono" style="color:var(--teal-light)">1.6s/格</b></span>
+            <span>中转仓库: <b id="quick-wh-cnt" class="mono" style="color:var(--amber-light)">0 座</b></span>
+          </div>
+        </div>
+        <div id="canvas-wrap">
+          <canvas id="factory-canvas" width="704" height="440"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 交易区 ==================== -->
+    <section id="view-market" class="hidden">
+      <div class="panel" style="padding:14px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+          <div>
+            <h2 style="font-size:15px;color:var(--amber-light);">📦 现货交易与库存清理</h2>
+            <p style="font-size:12px;color:var(--text-muted);">所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。</p>
+          </div>
+          <button onclick="sellAllItems()" class="btn btn-amber">💰 一键清仓出售全部货物</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>物品</th>
+                <th>类型</th>
+                <th>当前库存</th>
+                <th>市场单价</th>
+                <th style="text-align:right;">出售操作</th>
+              </tr>
+            </thead>
+            <tbody id="market-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 大宗与地产 ==================== -->
+    <section id="view-contracts" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="panel" style="padding:14px;">
+        <h2 style="font-size:15px;color:var(--teal-light);margin-bottom:4px;">📜 月度大宗长期订单</h2>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">签约后每月末（40秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。</p>
+        <div id="orders-grid" class="grid-3"></div>
+      </div>
+
+      <div class="panel" style="padding:14px;">
+        <h2 style="font-size:15px;color:var(--amber-light);margin-bottom:4px;">🗺️ 区域矿场地产买断</h2>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">一次性买断周边矿场，每月末免费向仓库输送一批矿石（若仓库已满则顺延/截断提示）。</p>
+        <div id="plots-grid" class="grid-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 研究所 ==================== -->
+    <section id="view-research" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="panel" style="padding:14px;">
+        <h2 style="font-size:15px;color:var(--teal-light);margin-bottom:4px;">🔬 工业技术研究所</h2>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">当前 v0.3 提供基础效率升级；完整 3 分支可视化科技树（自动化 / 能源 / 经营）将在 v0.5 上线。</p>
+        <div id="tech-grid" class="grid-3"></div>
+      </div>
+
+      <div class="panel" style="padding:14px;border-style:dashed;border-color:#4b5375;">
+        <div style="font-weight:800;color:var(--amber-light);margin-bottom:6px;">🚧 v0.4 ~ v0.5 科技树路线图预告</div>
+        <div class="grid-3" style="font-size:12px;color:var(--text-muted);">
+          <div class="card"><b>⚙️ 自动化分支</b><span>手动土炉 → 简易物流 → 电气熔炼 → 机械组装 → 精密制造</span></div>
+          <div class="card"><b>⚡ 能源分支 (v0.4)</b><span>风力发电 (+15kW) → 火力发电 (+50kW 喂煤) → 电网蓄电池</span></div>
+          <div class="card"><b>📦 经营与仓储分支</b><span>仓储扩容 → 大宗合约 → 地产收购 → 精益管理</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 商会客厅 ==================== -->
+    <section id="view-social" class="hidden">
+      <div class="panel" style="padding:16px;">
+        <div class="social-layout">
+          <div class="portrait-box">
+            <div style="width:100%;display:flex;justify-content:space-between;align-items:flex-start;">
+              <div>
+                <span style="font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(20,184,166,0.2);color:var(--teal-light);font-weight:700;">商会特派代表</span>
+                <h2 style="font-size:19px;font-weight:900;margin-top:4px;">林溪 <span style="font-size:12px;color:var(--text-muted);font-weight:400;">Lin Xi</span></h2>
+              </div>
+              <div style="text-align:right;">
+                <div id="npc-lv" style="font-size:12px;font-weight:800;color:var(--amber-light);">好感度 Lv.1</div>
+                <div class="bar-track" style="width:100px;height:7px;"><div id="npc-bar" class="bar-fill" style="background:#fb7185;width:0%"></div></div>
+                <div id="npc-pts" class="mono" style="font-size:10px;color:var(--text-muted);margin-top:2px;">0 / 30</div>
+              </div>
+            </div>
+
+            <!-- 高精度 SVG 矢量立绘（微笑/开心/惊讶 3种表情） -->
+            <div style="width:220px;height:235px;">
+              <svg viewBox="0 0 240 260" style="width:100%;height:100%;filter:drop-shadow(0 8px 16px rgba(0,0,0,0.5));">
+                <defs>
+                  <linearGradient id="bgAura" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.05"/>
+                  </linearGradient>
+                  <linearGradient id="hairG" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#2c3558"/>
+                    <stop offset="100%" stop-color="#15192b"/>
+                  </linearGradient>
+                </defs>
+                <circle cx="120" cy="130" r="95" fill="url(#bgAura)"/>
+                <path d="M60 95 C52 152, 60 198, 75 215 L165 215 C180 198, 188 152, 180 95 C172 46, 68 46, 60 95 Z" fill="url(#hairG)"/>
+                <path d="M50 260 C54 204, 82 186, 120 186 C158 186, 186 204, 190 260 Z" fill="#f8fafc"/>
+                <path d="M74 192 L120 234 L166 192 L182 260 L58 260 Z" fill="#0f766e"/>
+                <path d="M110 198 L120 207 L130 198 L128 213 L120 208 L112 213 Z" fill="#f59e0b"/>
+                <rect x="108" y="162" width="24" height="28" rx="8" fill="#fde2c8"/>
+                <path d="M76 105 C76 68, 164 68, 164 105 C164 148, 146 172, 120 172 C94 172, 76 148, 76 105 Z" fill="#fde2c8"/>
+                <ellipse cx="93" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3"/>
+                <ellipse cx="147" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3"/>
+
+                <g id="expr-smile">
+                  <ellipse cx="99" cy="120" rx="6" ry="7" fill="#1e293b"/><circle cx="97" cy="117" r="2.2" fill="#fff"/>
+                  <ellipse cx="141" cy="120" rx="6" ry="7" fill="#1e293b"/><circle cx="139" cy="117" r="2.2" fill="#fff"/>
+                  <path d="M112 146 Q120 153 128 146" stroke="#b45309" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                </g>
+                <g id="expr-happy" class="hidden">
+                  <path d="M92 121 Q99 113 106 121" stroke="#1e293b" stroke-width="3" fill="none" stroke-linecap="round"/>
+                  <path d="M134 121 Q141 113 148 121" stroke="#1e293b" stroke-width="3" fill="none" stroke-linecap="round"/>
+                  <path d="M109 144 Q120 158 131 144 Z" fill="#f43f5e" opacity="0.85"/>
+                </g>
+                <g id="expr-surprised" class="hidden">
+                  <circle cx="99" cy="119" r="7.5" fill="#1e293b"/><circle cx="97" cy="116" r="2.5" fill="#fff"/>
+                  <circle cx="141" cy="119" r="7.5" fill="#1e293b"/><circle cx="139" cy="116" r="2.5" fill="#fff"/>
+                  <ellipse cx="120" cy="148" rx="5" ry="6" fill="#be123c" opacity="0.85"/>
+                </g>
+
+                <g stroke="#f59e0b" stroke-width="2.2" fill="rgba(255,255,255,0.12)">
+                  <circle cx="99" cy="120" r="14"/><circle cx="141" cy="120" r="14"/>
+                  <line x1="113" y1="120" x2="127" y2="120"/>
+                </g>
+                <path d="M68 104 C72 60, 168 60, 172 104 C162 84, 150 82, 142 98 C134 78, 118 76, 108 98 C98 80, 82 82, 68 104 Z" fill="url(#hairG)"/>
+                <path d="M66 76 C75 44, 165 42, 176 74 C156 66, 86 66, 66 76 Z" fill="#0f766e"/>
+                <circle cx="120" cy="46" r="4.5" fill="#f59e0b"/>
+              </svg>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div class="dialogue-box">
+              <div>
+                <div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding-bottom:8px;margin-bottom:10px;">
+                  <span style="font-weight:800;color:var(--amber-light);font-size:14px;">💬 林溪</span>
+                  <span style="font-size:11px;color:var(--teal-light);">切到客厅时 Canvas 渲染已关闭</span>
+                </div>
+                <p id="npc-dialogue" style="font-size:14px;line-height:1.7;color:#f1f5f9;"></p>
+              </div>
+              <div style="text-align:right;font-size:11px;color:var(--text-dim);">后台纯数据流水线仍在持续运转中...</div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button onclick="npcChat()" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
+                <button onclick="npcGift('gear', 15)" id="btn-gift-gear" class="btn btn-amber">⚙️ 赠送 2×齿轮 (+15 好感)</button>
+                <button onclick="npcGift('precision_mech', 35)" id="btn-gift-mech" class="btn btn-amber">🕰️ 赠送 1×精密机械 (+35 好感)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast-wrap"></div>
+
+  <div id="modal-mask" class="hidden">
+    <div class="panel modal-box">
+      <h3 id="modal-title" style="font-size:15px;color:var(--amber-light);">确认操作</h3>
+      <p id="modal-desc" style="font-size:12px;color:var(--text-muted);line-height:1.6;"></p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button onclick="closeModal()" class="btn">取消</button>
+        <button id="modal-ok" class="btn btn-amber">确认</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================================
+   1. 静态配置与多格建筑定义（16×10 网格，44px/格）
+   ============================================================================ */
+const GRID_W = 16;
+const GRID_H = 10;
+const TILE = 44;
+const MONTH_SEC = 40;
+
+const DIRS = [
+  { dx: 0, dy: -1, arrow: '↑' }, // 0: 上
+  { dx: 1, dy: 0,  arrow: '→' }, // 1: 右
+  { dx: 0, dy: 1,  arrow: '↓' }, // 2: 下
+  { dx: -1, dy: 0, arrow: '←' }  // 3: 左
+];
+
+const ITEMS = {
+  iron_ore:       { id: 'iron_ore',       name: '铁矿',     short: '铁', type: 'raw',     price: 2,  color: '#94a3b8', icon: '🪨' },
+  copper_ore:     { id: 'copper_ore',     name: '铜矿',     short: '铜', type: 'raw',     price: 3,  color: '#fb923c', icon: '🟠' },
+  iron_ingot:     { id: 'iron_ingot',     name: '铁锭',     short: '锭', type: 'product', price: 8,  color: '#e2e8f0', icon: '🔩' },
+  copper_ingot:   { id: 'copper_ingot',   name: '铜锭',     short: '铜锭', type: 'product', price: 10, color: '#f97316', icon: '🧱' },
+  gear:           { id: 'gear',           name: '齿轮',     short: '齿', type: 'product', price: 22, color: '#38bdf8', icon: '⚙️' },
+  copper_wire:    { id: 'copper_wire',    name: '铜线',     short: '线', type: 'product', price: 26, color: '#facc15', icon: '➰' },
+  precision_mech: { id: 'precision_mech', name: '精密机械', short: '精', type: 'product', price: 85, color: '#c084fc', icon: '🕰️' }
+};
+
+const BUILDINGS = {
+  // 【进出口】
+  iron_input:         { id: 'iron_input',         cat: 'io',   name: '铁矿入口',   size: '1×1', baseW: 1, baseH: 1, cost: 20,  icon: '📥', desc: '每 2.4秒 向出口方向吐出 1 个铁矿' },
+  copper_input:       { id: 'copper_input',       cat: 'io',   name: '铜矿入口',   size: '1×1', baseW: 1, baseH: 1, cost: 30,  icon: '🟧', desc: '每 2.4秒 向出口方向吐出 1 个铜矿' },
+  output:             { id: 'output',             cat: 'io',   name: '成品出口',   size: '1×1', baseW: 1, baseH: 1, cost: 20,  icon: '📤', desc: '接收货物入库；仓库满时亮红灯拒收并堵塞产线' },
+  // 【传送带】
+  conveyor:           { id: 'conveyor',           cat: 'belt', name: '简易传送带', size: '1×1', baseW: 1, baseH: 1, cost: 5,   icon: '➡️', desc: '每 1.6秒 推进 1 格（支持左键拖拽连续铺设）' },
+  splitter:           { id: 'splitter',           cat: 'belt', name: '分流器',     size: '1×1', baseW: 1, baseH: 1, cost: 25,  icon: '🔀', desc: '1进多出，轮流向非后方的可用邻格输出' },
+  // 【生产建筑】
+  electric_smelter:   { id: 'electric_smelter',   cat: 'prod', name: '电动熔炼炉', size: '2×1', baseW: 2, baseH: 1, cost: 60,  icon: '🔥', desc: '尾进头出，2.4秒/件（铁矿→铁锭，铜矿→铜锭）' },
+  assembler:          { id: 'assembler',          cat: 'prod', name: '零件组装机', size: '2×1', baseW: 2, baseH: 1, cost: 100, icon: '🔧', desc: '尾进头出，3.6秒/件（铁锭→齿轮，铜锭→铜线）' },
+  precision_workshop: { id: 'precision_workshop', cat: 'prod', name: '精密工坊',   size: '2×2', baseW: 2, baseH: 2, cost: 220, icon: '🕰️', desc: '双口进料（1齿轮+1铜线），4.8秒/件，单口输出精密机械' },
+  // 【功能建筑】
+  warehouse:          { id: 'warehouse',          cat: 'func', name: '中转仓库',   size: '2×1', baseW: 2, baseH: 1, cost: 80,  icon: '📦', desc: '无进出口，每建造 1 座全局库存上限 +50（拆除同步 -50）' }
+};
+
+const CONTRACTS = [
+  { id: 'c_iron', name: '铁锭基础供货', item: 'iron_ingot', qty: 6, months: 3, pay: 90,  bonus: 120 },
+  { id: 'c_gear', name: '时钟塔齿轮单', item: 'gear',       qty: 4, months: 3, pay: 150, bonus: 220 },
+  { id: 'c_mech', name: '商会精密定制', item: 'precision_mech', qty: 2, months: 3, pay: 260, bonus: 420 }
+];
+
+const PLOTS = [
+  { id: 'iron_mine',   name: '废旧铁矿场', cost: 260, icon: '⛰️', item: 'iron_ore',   qty: 12, desc: '一次性买断：每月末免费向仓库输送 12 个铁矿（爆仓时截断）。' },
+  { id: 'copper_mine', name: '赤铜山谷',   cost: 340, icon: '🌋', item: 'copper_ore', qty: 12, desc: '一次性买断：每月末免费向仓库输送 12 个铜矿（爆仓时截断）。' }
+];
+
+const TECHS = [
+  { id: 'fast_belt',  name: '传送带润滑', cost: 140, icon: '⚡', desc: '简易传送带速度提升 30%（1.6s → 1.12s/格）。' },
+  { id: 'price_up',   name: '品牌溢价',   cost: 220, icon: '💎', desc: '所有物品市场售价永久 +20%。' },
+  { id: 'base_cap',   name: '立体货架',   cost: 160, icon: '📦', desc: '基础全局仓库容量上限永久 +30。' }
+];
+
+const NPC_LINES = [
+  { expr: 'smile',     text: '欢迎来到商会客厅！v0.3 的 2×1 熔炼炉和 2×2 精密工坊是不是让工厂布局瞬间有“解谜”的味道了？' },
+  { expr: 'surprised', text: '注意看顶部的仓库容量条哦！一旦爆仓，成品出口会亮红灯拒收，整条传送带都会堵成一排，但放心——货物绝不会被销毁！' },
+  { expr: 'happy',     text: '按一下 R 键就能旋转 2×1 和 2×2 建筑的进出口方向，青色 IN 是入口，琥珀色 OUT 是出口，配合空格暂停规划超顺手！' }
+];
+
+/* ============================================================================
+   2. 多格建筑底层几何工具（主从格占位 + 旋转 + 港口方位）
+   ============================================================================ */
+function getFootprint(type, dir) {
+  const b = BUILDINGS[type];
+  if (!b) return { w: 1, h: 1 };
+  if (b.baseW === 2 && b.baseH === 1) {
+    return (dir === 1 || dir === 3) ? { w: 2, h: 1 } : { w: 1, h: 2 };
+  }
+  return { w: b.baseW, h: b.baseH };
+}
+
+// 返回建筑的入口格与出口格坐标及方向
+function getPorts(type, dir, mx, my) {
+  const inputs = [];
+  const outputs = [];
+  const d = DIRS[dir];
+
+  if (type === 'iron_input' || type === 'copper_input') {
+    outputs.push({ x: mx, y: my, dir, tx: mx + d.dx, ty: my + d.dy });
+  } else if (type === 'output') {
+    inputs.push({ x: mx, y: my, dir: -1 }); // 四面可进
+  } else if (type === 'conveyor') {
+    inputs.push({ x: mx, y: my, dir: -1 });
+    outputs.push({ x: mx, y: my, dir, tx: mx + d.dx, ty: my + d.dy });
+  } else if (type === 'splitter') {
+    inputs.push({ x: mx, y: my, dir: -1 });
+    outputs.push({ x: mx, y: my, dir, tx: mx + d.dx, ty: my + d.dy });
+  } else if (type === 'electric_smelter' || type === 'assembler') {
+    // 2×1 尾进头出
+    if (dir === 1) { // 向右: (mx,my)尾进, (mx+1,my)头出
+      inputs.push({ x: mx, y: my, side: 3 });
+      outputs.push({ x: mx + 1, y: my, dir: 1, tx: mx + 2, ty: my });
+    } else if (dir === 3) { // 向左: (mx+1,my)尾进, (mx,my)头出
+      inputs.push({ x: mx + 1, y: my, side: 1 });
+      outputs.push({ x: mx, y: my, dir: 3, tx: mx - 1, ty: my });
+    } else if (dir === 2) { // 向下: (mx,my)尾进, (mx,my+1)头出
+      inputs.push({ x: mx, y: my, side: 0 });
+      outputs.push({ x: mx, y: my + 1, dir: 2, tx: mx, ty: my + 2 });
+    } else if (dir === 0) { // 向上: (mx,my+1)尾进, (mx,my)头出
+      inputs.push({ x: mx, y: my + 1, side: 2 });
+      outputs.push({ x: mx, y: my, dir: 0, tx: mx, ty: my - 1 });
+    }
+  } else if (type === 'precision_workshop') {
+    // 2×2 双入口 + 单出口，随 dir 顺时针旋转
+    if (dir === 1) { // 朝右: 左侧两格进, 右上格向右出
+      inputs.push({ x: mx, y: my, side: 3 }, { x: mx, y: my + 1, side: 3 });
+      outputs.push({ x: mx + 1, y: my, dir: 1, tx: mx + 2, ty: my });
+    } else if (dir === 2) { // 朝下: 上侧两格进, 右下格向下出
+      inputs.push({ x: mx, y: my, side: 0 }, { x: mx + 1, y: my, side: 0 });
+      outputs.push({ x: mx + 1, y: my + 1, dir: 2, tx: mx + 1, ty: my + 2 });
+    } else if (dir === 3) { // 朝左: 右侧两格进, 左下格向左出
+      inputs.push({ x: mx + 1, y: my, side: 1 }, { x: mx + 1, y: my + 1, side: 1 });
+      outputs.push({ x: mx, y: my + 1, dir: 3, tx: mx - 1, ty: my + 1 });
+    } else if (dir === 0) { // 朝上: 下侧两格进, 左上格向上出
+      inputs.push({ x: mx, y: my + 1, side: 2 }, { x: mx + 1, y: my + 1, side: 2 });
+      outputs.push({ x: mx, y: my, dir: 0, tx: mx, ty: my - 1 });
+    }
+  }
+  return { inputs, outputs };
+}
+
+function getMasterAt(x, y) {
+  if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return null;
+  const cell = state.grid[y][x];
+  if (!cell) return null;
+  return cell.isMaster ? cell : state.grid[cell.masterY][cell.masterX];
+}
+
+function canPlace(type, mx, my, dir) {
+  const { w, h } = getFootprint(type, dir);
+  if (mx < 0 || my < 0 || mx + w > GRID_W || my + h > GRID_H) return false;
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      if (state.grid[my + dy][mx + dx] !== null) return false;
+    }
+  }
+  return true;
+}
+
+function placeBuildingRaw(type, mx, my, dir) {
+  const { w, h } = getFootprint(type, dir);
+  const master = {
+    isMaster: true,
+    type, dir, mx, my, w, h,
+    item: null,
+    timer: 0,
+    outputItem: null,
+    buf: {},      // 机器原料缓存
+    splitIdx: 0,
+    blocked: false
+  };
+  for (let dy = 0; dy < h; dy++) {
+    for (let dx = 0; dx < w; dx++) {
+      state.grid[my + dy][mx + dx] = (dx === 0 && dy === 0)
+        ? master
+        : { isMaster: false, masterX: mx, masterY: my };
+    }
+  }
+}
+
+function removeBuildingAt(x, y) {
+  const m = getMasterAt(x, y);
+  if (!m) return false;
+  const refund = BUILDINGS[m.type]?.cost || 0;
+  for (let dy = 0; dy < m.h; dy++) {
+    for (let dx = 0; dx < m.w; dx++) {
+      state.grid[m.my + dy][m.mx + dx] = null;
+    }
+  }
+  state.gold += refund;
+  return true;
+}
+
+/* ============================================================================
+   3. 游戏状态层（Model）
+   ============================================================================ */
+function createInitialState() {
+  const s = {
+    gold: 300,
+    year: 1,
+    month: 1,
+    monthProg: 0,
+    warehouse: {
+      iron_ore: 0, copper_ore: 0,
+      iron_ingot: 0, copper_ingot: 0,
+      gear: 0, copper_wire: 0, precision_mech: 0
+    },
+    techs: {},
+    plots: {},
+    contracts: {},
+    npc: { affection: 0, chatIdx: 0 },
+    grid: Array.from({ length: GRID_H }, () => Array(GRID_W).fill(null)),
+    stats: { soldIngot: false, builtWh: false, builtAsm: false, builtMech: false }
+  };
+  return s;
+}
+
+let state = createInitialState();
+
+function setupStarterLine() {
+  // 开局预设：铁矿入口(1,4) → 传送带(2,4) → 2×1电动熔炼炉(3,4)-(4,4) → 传送带(5,4) → 成品出口(6,4)
+  placeBuildingRaw('iron_input', 1, 4, 1);
+  placeBuildingRaw('conveyor', 2, 4, 1);
+  placeBuildingRaw('electric_smelter', 3, 4, 1);
+  placeBuildingRaw('conveyor', 5, 4, 1);
+  placeBuildingRaw('output', 6, 4, 1);
+}
+
+// 运行时控制变量
+let activeTab = 'production';
+let activeCat = 'io';
+let selectedTool = 'conveyor';
+let currentDir = 1;
+let isPaused = false;
+let speedMult = 1;
+let isDragging = false;
+let hoverCell = null;
+let animId = null;
+let prodTimes = [];
+let typeTimer = null;
+
+function getWarehouseUsed() {
+  return Object.values(state.warehouse).reduce((a, b) => a + b, 0);
+}
+
+function getWarehouseCount() {
+  let cnt = 0;
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const c = state.grid[y][x];
+      if (c && c.isMaster && c.type === 'warehouse') cnt++;
+    }
+  }
+  return cnt;
+}
+
+function getWarehouseCap() {
+  return 30 + (state.techs.base_cap ? 30 : 0) + getWarehouseCount() * 50;
+}
+
+function getItemPrice(id) {
+  const mult = state.techs.price_up ? 1.2 : 1;
+  return Math.round(ITEMS[id].price * mult);
+}
+
+function getBeltMs() {
+  return state.techs.fast_belt ? 1120 : 1600;
+}
+
+/* ============================================================================
+   4. 核心纯数据逻辑演算（支持多格端口校验 + 爆仓物理堵塞）
+   ============================================================================ */
+function tryPushTo(tx, ty, itemId, fromX, fromY) {
+  const m = getMasterAt(tx, ty);
+  if (!m) return false;
+
+  if (m.type === 'conveyor' || m.type === 'splitter') {
+    if (m.item === null) {
+      m.item = itemId;
+      m.timer = 0;
+      return true;
+    }
+    return false;
+  }
+
+  if (m.type === 'output') {
+    // 爆仓检测：库存已满则亮红灯拒收，绝不销毁物品
+    if (getWarehouseUsed() >= getWarehouseCap()) {
+      m.blocked = true;
+      return false;
+    }
+    m.blocked = false;
+    state.warehouse[itemId] = (state.warehouse[itemId] || 0) + 1;
+    prodTimes.push(Date.now());
+    if (itemId === 'precision_mech') state.stats.builtMech = true;
+    return true;
+  }
+
+  // 检查是否命中多格机器的合法入口格
+  const ports = getPorts(m.type, m.dir, m.mx, m.my);
+  const hitInput = ports.inputs.some(p => p.x === tx && p.y === ty);
+  if (!hitInput) return false;
+
+  if (m.type === 'electric_smelter') {
+    if (itemId === 'iron_ore' || itemId === 'copper_ore') {
+      const cur = m.buf[itemId] || 0;
+      if (cur < 4) { m.buf[itemId] = cur + 1; return true; }
+    }
+    return false;
+  }
+
+  if (m.type === 'assembler') {
+    if (itemId === 'iron_ingot' || itemId === 'copper_ingot') {
+      const cur = m.buf[itemId] || 0;
+      if (cur < 4) { m.buf[itemId] = cur + 1; return true; }
+    }
+    return false;
+  }
+
+  if (m.type === 'precision_workshop') {
+    if (itemId === 'gear' || itemId === 'copper_wire') {
+      const cur = m.buf[itemId] || 0;
+      if (cur < 4) { m.buf[itemId] = cur + 1; return true; }
+    }
+    return false;
+  }
+
+  return false;
+}
+
+function stepSimulation(dtMs) {
+  const beltMs = getBeltMs();
+  const isFull = getWarehouseUsed() >= getWarehouseCap();
+
+  // 收集所有主格建筑
+  const masters = [];
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const c = state.grid[y][x];
+      if (c && c.isMaster) masters.push(c);
+    }
+  }
+
+  // 1. 更新成品出口红灯状态
+  masters.forEach(m => {
+    if (m.type === 'output') m.blocked = isFull;
+  });
+
+  // 2. 生产建筑加工与输出
+  masters.forEach(m => {
+    const ports = getPorts(m.type, m.dir, m.mx, m.my);
+    const out = ports.outputs[0];
+
+    if (m.type === 'electric_smelter') {
+      if (!m.outputItem) {
+        const ore = (m.buf.iron_ore > 0) ? 'iron_ore' : (m.buf.copper_ore > 0 ? 'copper_ore' : null);
+        if (ore) {
+          m.timer += dtMs;
+          if (m.timer >= 2400) {
+            m.buf[ore]--;
+            m.outputItem = ore === 'iron_ore' ? 'iron_ingot' : 'copper_ingot';
+            m.timer = 0;
+          }
+        } else m.timer = 0;
+      }
+      if (m.outputItem && out && tryPushTo(out.tx, out.ty, m.outputItem, out.x, out.y)) {
+        m.outputItem = null;
+      }
+    } else if (m.type === 'assembler') {
+      if (!m.outputItem) {
+        const ing = (m.buf.iron_ingot > 0) ? 'iron_ingot' : (m.buf.copper_ingot > 0 ? 'copper_ingot' : null);
+        if (ing) {
+          m.timer += dtMs;
+          if (m.timer >= 3600) {
+            m.buf[ing]--;
+            m.outputItem = ing === 'iron_ingot' ? 'gear' : 'copper_wire';
+            m.timer = 0;
+          }
+        } else m.timer = 0;
+      }
+      if (m.outputItem && out && tryPushTo(out.tx, out.ty, m.outputItem, out.x, out.y)) {
+        m.outputItem = null;
+      }
+    } else if (m.type === 'precision_workshop') {
+      if (!m.outputItem) {
+        if ((m.buf.gear || 0) >= 1 && (m.buf.copper_wire || 0) >= 1) {
+          m.timer += dtMs;
+          if (m.timer >= 4800) {
+            m.buf.gear--;
+            m.buf.copper_wire--;
+            m.outputItem = 'precision_mech';
+            m.timer = 0;
+          }
+        } else m.timer = 0;
+      }
+      if (m.outputItem && out && tryPushTo(out.tx, out.ty, m.outputItem, out.x, out.y)) {
+        m.outputItem = null;
+      }
+    }
+  });
+
+  // 3. 传送带与分流器推进
+  masters.forEach(m => {
+    if (m.type === 'conveyor' && m.item) {
+      m.timer += dtMs;
+      if (m.timer >= beltMs) {
+        const d = DIRS[m.dir];
+        if (tryPushTo(m.mx + d.dx, m.my + d.dy, m.item, m.mx, m.my)) {
+          m.item = null;
+          m.timer = 0;
+        } else {
+          m.timer = beltMs; // 堵车停在末端
+        }
+      }
+    } else if (m.type === 'splitter' && m.item) {
+      m.timer += dtMs;
+      if (m.timer >= beltMs) {
+        const offsets = [0, 3, 1]; // 前、左、右（非后方）
+        let pushed = false;
+        for (let k = 0; k < 3; k++) {
+          const dirIdx = (m.dir + offsets[(m.splitIdx + k) % 3]) % 4;
+          const d = DIRS[dirIdx];
+          if (tryPushTo(m.mx + d.dx, m.my + d.dy, m.item, m.mx, m.my)) {
+            m.item = null;
+            m.timer = 0;
+            m.splitIdx = (m.splitIdx + k + 1) % 3;
+            pushed = true;
+            break;
+          }
+        }
+        if (!pushed) m.timer = beltMs;
+      }
+    }
+  });
+
+  // 4. 矿石入口定时产出（2.4秒/个）
+  masters.forEach(m => {
+    if (m.type === 'iron_input' || m.type === 'copper_input') {
+      m.timer += dtMs;
+      if (m.timer >= 2400) {
+        const d = DIRS[m.dir];
+        const ore = m.type === 'iron_input' ? 'iron_ore' : 'copper_ore';
+        if (tryPushTo(m.mx + d.dx, m.my + d.dy, ore, m.mx, m.my)) {
+          m.timer = 0;
+        } else {
+          m.timer = 2400;
+        }
+      }
+    }
+  });
+}
+
+// 100ms 后台主循环（与 Canvas 渲染完全独立）
+let uiTick = 0;
+setInterval(() => {
+  if (isPaused) return;
+  const dtMs = 100 * speedMult;
+  stepSimulation(dtMs);
+
+  state.monthProg += 0.1 * speedMult;
+  if (state.monthProg >= MONTH_SEC) {
+    state.monthProg -= MONTH_SEC;
+    onMonthEnd();
+  }
+
+  const now = Date.now();
+  while (prodTimes.length > 0 && now - prodTimes[0] > 60000) prodTimes.shift();
+
+  uiTick++;
+  if (uiTick % 2 === 0) updateHUD();
+  if (uiTick % 5 === 0) refreshActiveTab();
+}, 100);
+
+function onMonthEnd() {
+  state.month++;
+  if (state.month > 12) { state.month = 1; state.year++; }
+
+  // 地产矿场月度免费送矿
+  PLOTS.forEach(p => {
+    if (state.plots[p.id]) {
+      const space = getWarehouseCap() - getWarehouseUsed();
+      const add = Math.min(space, p.qty);
+      if (add > 0) {
+        state.warehouse[p.item] += add;
+        if (add < p.qty) showToast(`⛰️ 【${p.name}】送矿被截断：仅入库 ${add}/${p.qty}（仓库已满）`, 'amber');
+        else showToast(`⛰️ 【${p.name}】本月免费送达 ${add} ${ITEMS[p.item].name}`, 'teal');
+      } else {
+        showToast(`🚨 【${p.name}】本月免费矿石因仓库已满无法入库！`, 'rose');
+      }
+    }
+  });
+
+  // 大宗订单月结
+  CONTRACTS.forEach(c => {
+    const st = state.contracts[c.id];
+    if (st && st.active) {
+      if ((state.warehouse[c.item] || 0) >= c.qty) {
+        state.warehouse[c.item] -= c.qty;
+        state.gold += c.pay;
+        st.done++;
+        showToast(`📜 订单【${c.name}】月结成功 +${c.pay}G`, 'teal');
+        if (st.done >= c.months) {
+          state.gold += c.bonus;
+          st.active = false;
+          st.done = 0;
+          showToast(`🎉 订单【${c.name}】全部履约！获完工奖 +${c.bonus}G`, 'amber');
+        }
+      } else {
+        showToast(`⚠️ 订单【${c.name}】库存不足，本月未能结算`, 'rose');
+      }
+    }
+  });
+}
+
+/* ============================================================================
+   5. Canvas 2D 像素工业风渲染（Render Gating：仅生产区开启）
+   ============================================================================ */
+const canvas = document.getElementById('factory-canvas');
+const ctx = canvas.getContext('2d');
+
+function startRenderLoop() {
+  if (animId !== null) return;
+  function loop(ts) {
+    if (activeTab !== 'production') { animId = null; return; }
+    drawFactory(ts);
+    animId = requestAnimationFrame(loop);
+  }
+  animId = requestAnimationFrame(loop);
+  updateStatusBadge();
+}
+
+function stopRenderLoop() {
+  if (animId !== null) { cancelAnimationFrame(animId); animId = null; }
+  updateStatusBadge();
+}
+
+function updateStatusBadge() {
+  const badge = document.getElementById('status-badge');
+  const dot = document.getElementById('status-dot');
+  const text = document.getElementById('status-text');
+  if (isPaused) {
+    badge.className = 'status-badge status-paused mono';
+    dot.className = 'dot'; dot.style.background = '#fb7185';
+    text.textContent = '⏸️ 已暂停 (PAUSED)';
+  } else if (activeTab === 'production') {
+    badge.className = 'status-badge status-on mono';
+    dot.className = 'dot dot-pulse'; dot.style.background = '#2dd4bf';
+    text.textContent = '⚡ 渲染中 (Canvas ON)';
+  } else {
+    badge.className = 'status-badge status-off mono';
+    dot.className = 'dot'; dot.style.background = '#fbbf24';
+    text.textContent = '⚙️ 纯数据后台演算 (Render OFF)';
+  }
+}
+
+function drawArrow(cx, cy, dir, size, color) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((dir - 1) * Math.PI / 2);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(size * 0.45, 0);
+  ctx.lineTo(-size * 0.28, -size * 0.34);
+  ctx.lineTo(-size * 0.28, size * 0.34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawItemIcon(cx, cy, itemId) {
+  const it = ITEMS[itemId];
+  if (!it) return;
+  const r = 11;
+  ctx.fillStyle = it.color;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.strokeStyle = '#0b0d14';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(cx - r + 2, cy - r + 2, 7, 3);
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(it.short[0], cx, cy + 1);
+}
+
+function drawPortMarkers(type, dir, mx, my, alpha = 1) {
+  const ports = getPorts(type, dir, mx, my);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // 青色 IN 入口箭头
+  ports.inputs.forEach(p => {
+    if (p.side === undefined) return;
+    const cx = p.x * TILE + TILE / 2;
+    const cy = p.y * TILE + TILE / 2;
+    const d = DIRS[p.side];
+    const ex = cx + d.dx * (TILE * 0.42);
+    const ey = cy + d.dy * (TILE * 0.42);
+    const inDir = (p.side + 2) % 4;
+    drawArrow(ex, ey, inDir, 13, '#2dd4bf');
+  });
+  // 琥珀色 OUT 出口箭头
+  ports.outputs.forEach(p => {
+    const cx = p.x * TILE + TILE / 2;
+    const cy = p.y * TILE + TILE / 2;
+    const d = DIRS[p.dir];
+    const ex = cx + d.dx * (TILE * 0.42);
+    const ey = cy + d.dy * (TILE * 0.42);
+    drawArrow(ex, ey, p.dir, 13, '#fbbf24');
+  });
+  ctx.restore();
+}
+
+function drawFactory(ts) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 棋盘底格
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      ctx.fillStyle = (x + y) % 2 === 0 ? '#151926' : '#181c2b';
+      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+    }
+  }
+
+  const flow = isPaused ? 0 : (ts / 120) % 12;
+
+  // 第一遍：绘制所有建筑主体
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const m = state.grid[y][x];
+      if (!m || !m.isMaster) continue;
+
+      const px = m.mx * TILE, py = m.my * TILE;
+      const pw = m.w * TILE, ph = m.h * TILE;
+      const cx = px + pw / 2, cy = py + ph / 2;
+      const pad = 3;
+
+      if (m.type === 'conveyor') {
+        ctx.fillStyle = '#252b40';
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        const d = DIRS[m.dir];
+        const off = (flow - 6) * 0.9;
+        drawArrow(cx + d.dx * off, cy + d.dy * off, m.dir, 16, '#64748b');
+        if (m.item) drawItemIcon(cx, cy, m.item);
+      } else if (m.type === 'splitter') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        drawArrow(cx, cy, m.dir, 15, '#38bdf8');
+        if (m.item) drawItemIcon(cx, cy, m.item);
+      } else if (m.type === 'iron_input' || m.type === 'copper_input') {
+        const isCu = m.type === 'copper_input';
+        ctx.fillStyle = isCu ? '#431407' : '#172554';
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = isCu ? '#fb923c' : '#38bdf8'; ctx.lineWidth = 2;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        drawItemIcon(cx, cy, isCu ? 'copper_ore' : 'iron_ore');
+        drawPortMarkers(m.type, m.dir, m.mx, m.my);
+      } else if (m.type === 'output') {
+        const blink = m.blocked && Math.floor(ts / 350) % 2 === 0;
+        ctx.fillStyle = m.blocked ? (blink ? '#7f1d1d' : '#450a0a') : '#113a38';
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = m.blocked ? '#f43f5e' : '#2dd4bf'; ctx.lineWidth = 2;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.fillStyle = m.blocked ? '#fda4af' : '#5eead4';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(m.blocked ? '满' : '库', cx, cy);
+      } else if (m.type === 'electric_smelter' || m.type === 'assembler' || m.type === 'warehouse') {
+        const colors = {
+          electric_smelter: { bg: '#3f1907', bd: '#f97316', tx: '#fdba74', label: '熔炼炉', maxMs: 2400 },
+          assembler:        { bg: '#1e1b4b', bd: '#a78bfa', tx: '#ddd6fe', label: '组装机', maxMs: 3600 },
+          warehouse:        { bg: '#1f2937', bd: '#94a3b8', tx: '#e2e8f0', label: '仓库+50', maxMs: 0 }
+        }[m.type];
+        ctx.fillStyle = colors.bg;
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = colors.bd; ctx.lineWidth = 2;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+
+        ctx.fillStyle = colors.tx;
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(colors.label, cx, cy - 3);
+
+        if (colors.maxMs > 0 && m.timer > 0) {
+          const pct = Math.min(1, m.timer / colors.maxMs);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(px + 8, py + ph - 10, pw - 16, 4);
+          ctx.fillStyle = colors.bd;
+          ctx.fillRect(px + 8, py + ph - 10, (pw - 16) * pct, 4);
+        }
+        drawPortMarkers(m.type, m.dir, m.mx, m.my);
+      } else if (m.type === 'precision_workshop') {
+        ctx.fillStyle = '#2e1065';
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('精密工坊', cx, cy - 16);
+
+        // 双料槽指示（齿轮 + 铜线）
+        const gCnt = m.buf.gear || 0;
+        const wCnt = m.buf.copper_wire || 0;
+        ctx.fillStyle = gCnt > 0 ? '#0284c7' : '#1e293b';
+        ctx.fillRect(px + 10, cy - 2, 30, 18);
+        ctx.fillStyle = '#e0f2fe'; ctx.font = 'bold 10px monospace';
+        ctx.fillText(`齿:${gCnt}`, px + 25, cy + 7);
+
+        ctx.fillStyle = wCnt > 0 ? '#ca8a04' : '#1e293b';
+        ctx.fillRect(px + 46, cy - 2, 30, 18);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillText(`线:${wCnt}`, px + 61, cy + 7);
+
+        // 加工进度条
+        const pct = Math.min(1, m.timer / 4800);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(px + 10, py + ph - 12, pw - 20, 5);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(px + 10, py + ph - 12, (pw - 20) * pct, 5);
+
+        drawPortMarkers(m.type, m.dir, m.mx, m.my);
+      }
+    }
+  }
+
+  // 第二遍：幽灵预览（Ghost Preview）
+  if (hoverCell) {
+    const { x, y } = hoverCell;
+    if (selectedTool === 'demolish') {
+      const m = getMasterAt(x, y);
+      const rx = m ? m.mx * TILE : x * TILE;
+      const ry = m ? m.my * TILE : y * TILE;
+      const rw = m ? m.w * TILE : TILE;
+      const rh = m ? m.h * TILE : TILE;
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+    } else {
+      const b = BUILDINGS[selectedTool];
+      if (b) {
+        const { w, h } = getFootprint(selectedTool, currentDir);
+        const ok = canPlace(selectedTool, x, y, currentDir) && state.gold >= b.cost;
+        ctx.fillStyle = ok ? 'rgba(16, 185, 129, 0.28)' : 'rgba(244, 63, 94, 0.32)';
+        ctx.fillRect(x * TILE, y * TILE, w * TILE, h * TILE);
+        ctx.strokeStyle = ok ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x * TILE + 1, y * TILE + 1, w * TILE - 2, h * TILE - 2);
+        drawPortMarkers(selectedTool, currentDir, x, y, 0.95);
+      }
+    }
+  }
+}
+
+/* ============================================================================
+   6. 画布交互与快捷键（支持暂停规划、多格整座拆除）
+   ============================================================================ */
+function getCellFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - rect.left) / rect.width) * GRID_W);
+  const y = Math.floor(((e.clientY - rect.top) / rect.height) * GRID_H);
+  if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return null;
+  return { x, y };
+}
+
+function handlePlace(x, y, isDrag = false) {
+  if (selectedTool === 'demolish') {
+    if (removeBuildingAt(x, y)) updateHUD();
+    return;
+  }
+  const b = BUILDINGS[selectedTool];
+  if (!b) return;
+  if (!canPlace(selectedTool, x, y, currentDir)) return;
+  if (state.gold < b.cost) {
+    if (!isDrag) showToast(`资金不足，需要 ${b.cost}G`, 'rose');
+    return;
+  }
+  state.gold -= b.cost;
+  placeBuildingRaw(selectedTool, x, y, currentDir);
+  if (selectedTool === 'warehouse') state.stats.builtWh = true;
+  if (selectedTool === 'assembler') state.stats.builtAsm = true;
+  updateHUD();
+  updateInspector(x, y);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  const pos = getCellFromEvent(e);
+  if (!pos) return;
+  if (e.button === 2) {
+    if (removeBuildingAt(pos.x, pos.y)) {
+      updateHUD();
+      updateInspector(pos.x, pos.y);
+    }
+    return;
+  }
+  isDragging = true;
+  handlePlace(pos.x, pos.y, false);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  const pos = getCellFromEvent(e);
+  hoverCell = pos;
+  if (pos) {
+    updateInspector(pos.x, pos.y);
+    if (isDragging && (selectedTool === 'conveyor' || selectedTool === 'demolish')) {
+      handlePlace(pos.x, pos.y, true);
+    }
+  }
+});
+
+window.addEventListener('mouseup', () => { isDragging = false; });
+canvas.addEventListener('mouseleave', () => { hoverCell = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); togglePause(); }
+  else if (e.key === 'r' || e.key === 'R') { rotateDir(); }
+});
+
+function togglePause() {
+  isPaused = !isPaused;
+  const btn = document.getElementById('btn-pause');
+  btn.textContent = isPaused ? '▶️ 继续 (Space)' : '⏸️ 暂停 (Space)';
+  btn.className = isPaused ? 'btn btn-pause-active' : 'btn btn-amber';
+  updateStatusBadge();
+}
+
+function rotateDir() {
+  currentDir = (currentDir + 1) % 4;
+  document.getElementById('hud-dir').textContent = DIRS[currentDir].arrow;
+}
+
+function updateInspector(x, y) {
+  const el = document.getElementById('tile-inspector');
+  const m = getMasterAt(x, y);
+  if (!m) {
+    el.innerHTML = `坐标 <b class="mono">(${x}, ${y})</b>：空地<br/><span style="color:var(--text-dim)">点击左键放置，按 R 键旋转多格朝向。</span>`;
+    return;
+  }
+  const b = BUILDINGS[m.type];
+  let extra = '';
+  if (m.type === 'conveyor' || m.type === 'splitter') extra = `物品：${m.item ? ITEMS[m.item].name : '空'}`;
+  else if (m.type === 'electric_smelter') extra = `缓存：铁矿 ${m.buf.iron_ore || 0} / 铜矿 ${m.buf.copper_ore || 0}`;
+  else if (m.type === 'assembler') extra = `缓存：铁锭 ${m.buf.iron_ingot || 0} / 铜锭 ${m.buf.copper_ingot || 0}`;
+  else if (m.type === 'precision_workshop') extra = `双料槽：齿轮 ${m.buf.gear || 0} / 铜线 ${m.buf.copper_wire || 0}`;
+  else if (m.type === 'warehouse') extra = `提供全局库容上限 <b style="color:var(--teal-light)">+50</b>`;
+  else if (m.type === 'output') extra = m.blocked ? `<b style="color:var(--rose)">已满拒收（请卖货或建仓库）</b>` : `正常入库中`;
+
+  el.innerHTML = `<div style="color:var(--text);font-weight:800;">${b.icon} ${b.name} (${m.w}×${m.h}) 朝向 ${DIRS[m.dir].arrow}</div><div style="margin-top:4px;">${extra}</div>`;
+}
+
+/* ============================================================================
+   7. UI 刷新与 5 大标签页
+   ============================================================================ */
+function switchTab(tab) {
+  activeTab = tab;
+  ['production', 'market', 'contracts', 'research', 'social'].forEach(t => {
+    document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tab);
+    document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+  });
+  if (tab === 'production') startRenderLoop();
+  else { stopRenderLoop(); refreshActiveTab(); }
+}
+
+function selectCategory(cat) {
+  activeCat = cat;
+  ['io', 'belt', 'prod', 'func'].forEach(c => {
+    document.getElementById(`cat-${c}`).classList.toggle('active', c === cat);
+  });
+  renderToolList();
+}
+
+function renderToolList() {
+  const list = document.getElementById('tool-list');
+  const items = Object.values(BUILDINGS).filter(b => b.cat === activeCat);
+  list.innerHTML = items.map(b => `
+    <button onclick="selectTool('${b.id}')" class="tool-card ${selectedTool === b.id ? 'active' : ''}">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:18px;">${b.icon}</span>
+        <div>
+          <div class="tool-title">${b.name} <span class="size-tag mono">${b.size}</span></div>
+          <div class="tool-desc">${b.desc}</div>
+        </div>
+      </div>
+      <span class="tool-cost mono">${b.cost}G</span>
+    </button>
+  `).join('');
+  document.getElementById('btn-demolish').classList.toggle('btn-rose', selectedTool === 'demolish');
+}
+
+function selectTool(id) {
+  selectedTool = id;
+  renderToolList();
+}
+
+function toggleSpeed() {
+  speedMult = speedMult === 1 ? 2 : 1;
+  document.getElementById('btn-speed').textContent = `⏩ ${speedMult}x`;
+}
+
+function updateHUD() {
+  document.getElementById('hud-gold').textContent = `${Math.floor(state.gold)}G`;
+  document.getElementById('hud-date').textContent = `第${state.year}年 ${state.month}月`;
+  document.getElementById('hud-month-sec').textContent = `${Math.ceil(MONTH_SEC - state.monthProg)}s`;
+  document.getElementById('hud-month-bar').style.width = `${(state.monthProg / MONTH_SEC) * 100}%`;
+  document.getElementById('hud-ipm').textContent = `${prodTimes.length} 件/分`;
+
+  // 全局仓库进度条与爆仓告警
+  const used = getWarehouseUsed();
+  const cap = getWarehouseCap();
+  const pct = Math.min(100, (used / cap) * 100);
+  const pill = document.getElementById('hud-wh-pill');
+  const bar = document.getElementById('hud-wh-bar');
+  const txt = document.getElementById('hud-wh-text');
+  txt.textContent = `${used} / ${cap}`;
+  bar.style.width = `${pct}%`;
+
+  pill.classList.remove('wh-warn', 'wh-full');
+  if (used >= cap) {
+    pill.classList.add('wh-full');
+    bar.style.background = '#f43f5e';
+    txt.style.color = '#fda4af';
+  } else if (pct >= 80) {
+    pill.classList.add('wh-warn');
+    bar.style.background = '#f59e0b';
+    txt.style.color = '#fbbf24';
+  } else {
+    bar.style.background = '#2dd4bf';
+    txt.style.color = '#2dd4bf';
+  }
+  document.getElementById('wh-full-banner').classList.toggle('hidden', used < cap);
+
+  document.getElementById('quick-belt-spd').textContent = `${(getBeltMs() / 1000).toFixed(2)}s/格`;
+  document.getElementById('quick-wh-cnt').textContent = `${getWarehouseCount()} 座`;
+
+  // 引导目标
+  const mText = document.getElementById('milestone-text');
+  const mStep = document.getElementById('milestone-step');
+  if (!state.stats.soldIngot) {
+    mText.textContent = '1. 观察左侧 2×1 电动熔炼炉运转，前往【交易区】卖掉铁锭赚取资金！';
+    mStep.textContent = '阶段 1/4';
+  } else if (!state.stats.builtWh) {
+    mText.textContent = '2. 体验仓库扩容：在【功能建筑】中选择并建造 1 座 2×1 中转仓库 (+50库容)！';
+    mStep.textContent = '阶段 2/4';
+  } else if (!state.stats.builtAsm) {
+    mText.textContent = '3. 按 R 键旋转并搭建 2×1 零件组装机产线，生产齿轮与铜线！';
+    mStep.textContent = '阶段 3/4';
+  } else if (!state.stats.builtMech) {
+    mText.textContent = '4. 挑战 2×2 双口精密工坊：同时接入齿轮与铜线，产出高价值【精密机械】！';
+    mStep.textContent = '阶段 4/4';
+  } else {
+    mText.textContent = '🎉 恭喜完成 v0.3 全部引导！你可以继续扩建多格产线，或等待 v0.4 电力系统！';
+    mStep.textContent = '已完成';
+  }
+}
+
+function refreshActiveTab() {
+  if (activeTab === 'market') renderMarket();
+  else if (activeTab === 'contracts') renderContracts();
+  else if (activeTab === 'research') renderResearch();
+  else if (activeTab === 'social') renderSocial();
+}
+
+function renderMarket() {
+  document.getElementById('market-tbody').innerHTML = Object.values(ITEMS).map(it => {
+    const qty = state.warehouse[it.id] || 0;
+    const price = getItemPrice(it.id);
+    return `
+      <tr>
+        <td style="font-weight:700;">${it.icon} ${it.name}</td>
+        <td style="color:var(--text-muted);">${it.type === 'raw' ? '原料' : '成品'}</td>
+        <td class="mono" style="font-weight:800;">${qty}</td>
+        <td class="mono" style="color:var(--amber-light);">${price}G</td>
+        <td style="text-align:right;display:flex;justify-content:flex-end;gap:5px;">
+          <button onclick="sellItem('${it.id}', 1)" ${qty < 1 ? 'disabled' : ''} class="btn btn-sm">卖1个</button>
+          <button onclick="sellItem('${it.id}', 10)" ${qty < 10 ? 'disabled' : ''} class="btn btn-sm">卖10个</button>
+          <button onclick="sellItem('${it.id}', ${qty})" ${qty <= 0 ? 'disabled' : ''} class="btn btn-sm btn-amber">全卖</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function sellItem(id, n) {
+  const qty = Math.min(state.warehouse[id] || 0, n);
+  if (qty <= 0) return;
+  state.warehouse[id] -= qty;
+  state.gold += qty * getItemPrice(id);
+  if (id === 'iron_ingot') state.stats.soldIngot = true;
+  updateHUD(); renderMarket();
+}
+
+function sellAllItems() {
+  let earn = 0;
+  Object.values(ITEMS).forEach(it => {
+    const q = state.warehouse[it.id] || 0;
+    if (q > 0) {
+      earn += q * getItemPrice(it.id);
+      if (it.id === 'iron_ingot') state.stats.soldIngot = true;
+      state.warehouse[it.id] = 0;
+    }
+  });
+  if (earn > 0) {
+    state.gold += earn;
+    showToast(`💰 一键清仓成功！获得 ${earn}G，仓库空间已释放`, 'amber');
+    updateHUD(); renderMarket();
+  } else showToast('仓库当前为空', 'rose');
+}
+
+function renderContracts() {
+  document.getElementById('orders-grid').innerHTML = CONTRACTS.map(c => {
+    const st = state.contracts[c.id] || { active: false, done: 0 };
+    return `
+      <div class="card ${st.active ? 'card-active' : ''}">
+        <div>
+          <div style="font-weight:800;">${ITEMS[c.item].icon} ${c.name}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:6px;">
+            每月交付：<b>${c.qty} × ${ITEMS[c.item].name}</b>（共 ${c.months} 月）<br/>
+            报酬：<b style="color:var(--amber-light)">${c.pay}G/月</b> + 完工奖 <b style="color:var(--amber-light)">${c.bonus}G</b>
+          </div>
+        </div>
+        ${st.active
+          ? `<button onclick="toggleContract('${c.id}', false)" class="btn btn-sm btn-rose">履约中 (${st.done}/${c.months}) · 终止</button>`
+          : `<button onclick="toggleContract('${c.id}', true)" class="btn btn-sm btn-amber">签署订单</button>`
+        }
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('plots-grid').innerHTML = PLOTS.map(p => {
+    const owned = !!state.plots[p.id];
+    return `
+      <div class="card ${owned ? 'card-owned' : ''}">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-weight:800;">
+            <span>${p.icon} ${p.name}</span>
+            <span class="mono" style="color:${owned ? 'var(--teal-light)' : 'var(--amber-light)'}">${owned ? '已买断' : p.cost + 'G'}</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">${p.desc}</p>
+        </div>
+        <button onclick="buyPlot('${p.id}')" ${owned || state.gold < p.cost ? 'disabled' : ''} class="btn ${owned ? '' : 'btn-amber'}">
+          ${owned ? '永久运营中' : '一次性买断'}
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function toggleContract(id, active) {
+  state.contracts[id] = { active, done: 0 };
+  showToast(active ? '📜 大宗订单已签署！' : '已终止订单', active ? 'amber' : 'rose');
+  renderContracts();
+}
+
+function buyPlot(id) {
+  const p = PLOTS.find(x => x.id === id);
+  if (!p || state.plots[id] || state.gold < p.cost) return;
+  state.gold -= p.cost;
+  state.plots[id] = true;
+  showToast(`🗺️ 已买断【${p.name}】！`, 'amber');
+  updateHUD(); renderContracts();
+}
+
+function renderResearch() {
+  document.getElementById('tech-grid').innerHTML = TECHS.map(t => {
+    const done = !!state.techs[t.id];
+    return `
+      <div class="card ${done ? 'card-owned' : ''}">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-weight:800;">
+            <span>${t.icon} ${t.name}</span>
+            <span class="mono" style="color:${done ? 'var(--teal-light)' : 'var(--amber-light)'}">${done ? '✅ 已研发' : t.cost + 'G'}</span>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">${t.desc}</p>
+        </div>
+        <button onclick="buyTech('${t.id}')" ${done || state.gold < t.cost ? 'disabled' : ''} class="btn ${done ? '' : 'btn-teal'}">
+          ${done ? '已生效' : '立即研发'}
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+function buyTech(id) {
+  const t = TECHS.find(x => x.id === id);
+  if (!t || state.techs[id] || state.gold < t.cost) return;
+  state.gold -= t.cost;
+  state.techs[id] = true;
+  showToast(`🔬 研发成功：【${t.name}】`, 'teal');
+  updateHUD(); renderResearch();
+}
+
+function setExpr(e) {
+  ['smile', 'happy', 'surprised'].forEach(k => document.getElementById(`expr-${k}`).classList.toggle('hidden', k !== e));
+}
+function say(text, expr = 'smile') {
+  setExpr(expr);
+  const el = document.getElementById('npc-dialogue');
+  if (typeTimer) clearInterval(typeTimer);
+  el.textContent = '';
+  let i = 0;
+  typeTimer = setInterval(() => {
+    el.textContent += text[i++];
+    if (i >= text.length) clearInterval(typeTimer);
+  }, 18);
+}
+
+function renderSocial() {
+  const a = state.npc.affection;
+  const lv = a >= 100 ? 3 : (a >= 30 ? 2 : 1);
+  const goal = lv === 1 ? 30 : 100;
+  document.getElementById('npc-lv').textContent = `好感度 Lv.${lv}`;
+  document.getElementById('npc-bar').style.width = `${Math.min(100, (a / goal) * 100)}%`;
+  document.getElementById('npc-pts').textContent = `${a} / ${goal}`;
+  document.getElementById('btn-gift-gear').disabled = (state.warehouse.gear || 0) < 2;
+  document.getElementById('btn-gift-mech').disabled = (state.warehouse.precision_mech || 0) < 1;
+  if (!document.getElementById('npc-dialogue').textContent) say(NPC_LINES[0].text, 'smile');
+}
+
+function npcChat() {
+  const line = NPC_LINES[state.npc.chatIdx % NPC_LINES.length];
+  state.npc.chatIdx++;
+  state.npc.affection += 8;
+  say(line.text, line.expr);
+  renderSocial();
+}
+
+function npcGift(itemId, pts) {
+  const need = itemId === 'gear' ? 2 : 1;
+  if ((state.warehouse[itemId] || 0) < need) return;
+  state.warehouse[itemId] -= need;
+  state.npc.affection += pts;
+  say(`太精致了！收到你的【${ITEMS[itemId].name}】，工坊的供应链效率真是越来越强了！`, 'happy');
+  updateHUD(); renderSocial();
+}
+
+/* ============================================================================
+   8. Toast、弹窗与初始化
+   ============================================================================ */
+function showToast(msg, type = 'teal') {
+  const wrap = document.getElementById('toast-wrap');
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+let modalCb = null;
+function openModal(title, desc, cb) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-desc').textContent = desc;
+  modalCb = cb;
+  document.getElementById('modal-mask').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modal-mask').classList.add('hidden'); modalCb = null; }
+document.getElementById('modal-ok').addEventListener('click', () => { if (modalCb) modalCb(); closeModal(); });
+
+function openClearModal() {
+  openModal('清空工厂画布', '确定要拆除网格上所有建筑并 100% 返还造价吗？', () => {
+    for (let y = 0; y < GRID_H; y++) {
+      for (let x = 0; x < GRID_W; x++) {
+        removeBuildingAt(x, y);
+      }
+    }
+    updateHUD();
+  });
+}
+
+function openResetModal() {
+  openModal('重置 v0.3 游戏', '确定要清空当前进度并重新开始吗？', () => {
+    state = createInitialState();
+    setupStarterLine();
+    isPaused = false;
+    updateHUD(); renderToolList(); refreshActiveTab(); updateStatusBadge();
+  });
+}
+
+window.onload = function () {
+  setupStarterLine();
+  renderToolList();
+  updateHUD();
+  startRenderLoop();
+};
+</script>
+</body>
+</html>

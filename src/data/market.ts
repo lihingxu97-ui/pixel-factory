@@ -1,4 +1,4 @@
-import type { ItemId } from "./items";
+import type { ItemId, RawItemId } from "./items";
 
 /**
  * 月度大宗订单 ID
@@ -14,6 +14,38 @@ export type PlotId = "iron_mine" | "copper_mine";
  * 研究所科技 ID
  */
 export type TechId = "fast_belt" | "price_up" | "base_cap";
+
+/**
+ * 简易集市买入条目配置
+ */
+export interface SimpleMarketBuyDef {
+  readonly itemId: RawItemId;
+  readonly buyPrice: number;
+}
+
+/**
+ * 简易集市卖出条目配置
+ */
+export interface SimpleMarketSellDef {
+  readonly itemId: Extract<ItemId, "iron_ingot" | "gear">;
+  readonly sellPrice: number;
+}
+
+/**
+ * 简易集市可买入原料表
+ */
+export const SIMPLE_MARKET_BUY: readonly SimpleMarketBuyDef[] = [
+  { itemId: "iron_ore", buyPrice: 10 },
+  { itemId: "coal", buyPrice: 15 },
+];
+
+/**
+ * 简易集市可卖出成品表
+ */
+export const SIMPLE_MARKET_SELL: readonly SimpleMarketSellDef[] = [
+  { itemId: "iron_ingot", sellPrice: 40 },
+  { itemId: "gear", sellPrice: 90 },
+];
 
 /**
  * 月度大宗长期订单配置
@@ -62,18 +94,18 @@ export const CONTRACTS: readonly ContractDef[] = [
     item: "iron_ingot",
     qty: 6,
     months: 3,
-    pay: 90,
-    bonus: 120,
+    pay: 280,
+    bonus: 350,
   },
-  { id: "c_gear", name: "时钟塔齿轮单", item: "gear", qty: 4, months: 3, pay: 150, bonus: 220 },
+  { id: "c_gear", name: "时钟塔齿轮单", item: "gear", qty: 4, months: 3, pay: 420, bonus: 520 },
   {
     id: "c_mech",
     name: "商会精密定制",
     item: "precision_mech",
     qty: 2,
     months: 3,
-    pay: 260,
-    bonus: 420,
+    pay: 620,
+    bonus: 850,
   },
 ];
 
@@ -102,7 +134,7 @@ export const PLOTS: readonly PlotDef[] = [
 ];
 
 /**
- * v0.3 工业技术研究所升级项
+ * 工业技术研究所升级项
  */
 export const TECHS: readonly TechDef[] = [
   {

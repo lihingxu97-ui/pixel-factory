@@ -1,4 +1,7 @@
-import { DIRS, GRID_H, GRID_W, TILE_SIZE } from "../data/config";
+import type { MasterCell } from "../core/types";
+import { getBeltMs } from "../core/warehouse";
+import { BUILDINGS } from "../data/buildings";
+import { DIRS, GRID_H, GRID_W, MANUAL_FURNACE_CONFIG, TILE_SIZE } from "../data/config";
 import { getBuildingProcessDurationMs } from "../data/recipes";
 import { drawGhostPreview } from "./ghostPreview";
 import { drawArrow, drawItemIcon, drawPortMarkers } from "./primitives";
@@ -14,8 +17,175 @@ interface MachineVisualMeta {
 const MACHINE_STYLE_MAP: Partial<Record<string, MachineVisualMeta>> = {
   electric_smelter: { bg: "#3f1907", bd: "#f97316", tx: "#fdba74", label: "熔炼炉" },
   assembler: { bg: "#1e1b4b", bd: "#a78bfa", tx: "#ddd6fe", label: "组装机" },
-  warehouse: { bg: "#1f2937", bd: "#94a3b8", tx: "#e2e8f0", label: "仓库+50" },
 };
+
+/**
+ * 绘制 1×1 立体十字交叉传送带（下层垂直通道 + 上层高架水平桥面）
+ */
+function drawCrossConveyor(
+  ctx: CanvasRenderingContext2D,
+  m: MasterCell,
+  px: number,
+  py: number,
+  beltMs: number,
+  flow: number,
+): void {
+  const cx = px + TILE_SIZE / 2;
+  const cy = py + TILE_SIZE / 2;
+
+  // 底层深色凹槽
+  ctx.fillStyle = "#111624";
+  ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+
+  // 1. 下层垂直通道（上下贯穿）
+  const vX = px + 13;
+  const vW = 18;
+  ctx.fillStyle = "#1c2436";
+  ctx.fillRect(vX, py + 2, vW, TILE_SIZE - 4);
+  ctx.fillStyle = "#475569";
+  ctx.fillRect(vX, py + 2, 2, TILE_SIZE - 4);
+  ctx.fillRect(vX + vW - 2, py + 2, 2, TILE_SIZE - 4);
+
+  // 垂直通道滚动像素条纹
+  ctx.fillStyle = "#334155";
+  const vDash = Math.floor(flow) % 8;
+  for (let yOff = 4 + vDash; yOff < TILE_SIZE - 4; yOff += 8) {
+    ctx.fillRect(vX + 4, py + yOff, vW - 8, 2);
+  }
+
+  // 2. 高架桥上下投影（立体纵深感）
+  const hY = py + 13;
+  const hH = 18;
+  ctx.fillStyle = "rgba(0, 0, 0, 0.62)";
+  ctx.fillRect(px + 2, hY - 3, TILE_SIZE - 4, 3);
+  ctx.fillRect(px + 2, hY + hH, TILE_SIZE - 4, 4);
+
+  // 3. 上层高架水平桥面（左右贯穿）
+  ctx.fillStyle = "#2b3550";
+  ctx.fillRect(px + 2, hY, TILE_SIZE - 4, hH);
+  // 亮金属上沿与深色下沿倒角
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillRect(px + 2, hY, TILE_SIZE - 4, 2);
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(px + 2, hY + hH - 2, TILE_SIZE - 4, 2);
+
+  // 桥面横向像素导轨条纹
+  ctx.fillStyle = "#475569";
+  const hDash = Math.floor(flow) % 8;
+  for (let xOff = 4 + hDash; xOff < TILE_SIZE - 4; xOff += 8) {
+    ctx.fillRect(px + xOff, hY + 5, 2, hH - 10);
+  }
+
+  // 四角桥墩铆钉
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(vX - 1, hY - 1, 3, 3);
+  ctx.fillRect(vX + vW - 2, hY - 1, 3, 3);
+  ctx.fillRect(vX - 1, hY + hH - 2, 3, 3);
+  ctx.fillRect(vX + vW - 2, hY + hH - 2, 3, 3);
+
+  // 进出口微小方向标识
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(cx - 2, py + 4, 4, 2);
+  ctx.fillRect(cx - 2, py + TILE_SIZE - 6, 4, 2);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillRect(px + 4, cy - 2, 2, 4);
+  ctx.fillRect(px + TILE_SIZE - 6, cy - 2, 2, 4);
+
+  // 4. 分别绘制垂直通道与水平通道上的独立物品
+  const vLane = m.cross?.vertical;
+  const hLane = m.cross?.horizontal;
+
+  if (vLane?.item && vLane.dir !== null) {
+    const vProg = Math.min(1, vLane.timer / beltMs);
+    const vd = DIRS[vLane.dir];
+    // 若水平桥面同时有物品，垂直物品偏置至洞口侧以免被完全遮挡
+    const vOffset = hLane?.item ? vd.dy * 11 : vd.dy * (vProg - 0.5) * 16;
+    drawItemIcon(ctx, cx, cy + vOffset, vLane.item, hLane?.item ? 8 : 9);
+  }
+
+  if (hLane?.item && hLane.dir !== null) {
+    const hProg = Math.min(1, hLane.timer / beltMs);
+    const hd = DIRS[hLane.dir];
+    const hOffset = hd.dx * (hProg - 0.5) * 14;
+    drawItemIcon(ctx, cx + hOffset, cy, hLane.item, 9);
+  }
+}
+
+/**
+ * 绘制 1×1 手动土炉（空闲 / 冶炼中火焰进度 / 完成可取金光提示）
+ */
+function drawManualFurnace(
+  ctx: CanvasRenderingContext2D,
+  m: MasterCell,
+  px: number,
+  py: number,
+  ts: number,
+): void {
+  const pad = 3;
+  const pw = TILE_SIZE;
+  const ph = TILE_SIZE;
+  const cx = px + pw / 2;
+  const cy = py + ph / 2;
+  const furnace = m.furnace;
+  const status = furnace?.status ?? "idle";
+  const blink = Math.floor(ts / 320) % 2 === 0;
+
+  // 砖窑外框
+  ctx.fillStyle = status === "done" ? (blink ? "#713f12" : "#522a08") : "#431407";
+  ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+  ctx.strokeStyle = status === "done" ? "#fbbf24" : status === "smelting" ? "#f97316" : "#c2410c";
+  ctx.lineWidth = status === "done" ? 2.5 : 2;
+  ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+
+  // 炉膛像素口
+  ctx.fillStyle = status === "smelting" ? (blink ? "#f97316" : "#ea580c") : "#1c1917";
+  ctx.fillRect(cx - 8, cy - 2, 16, 10);
+  if (status === "smelting") {
+    ctx.fillStyle = "#fde047";
+    ctx.fillRect(cx - 4, cy + 1, 8, 5);
+  }
+
+  // 顶部标题
+  ctx.fillStyle = status === "done" ? "#fef08a" : "#fed7aa";
+  ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("土炉", cx, py + 11);
+
+  if (status === "smelting" && furnace) {
+    const pct = Math.min(1, furnace.timer / MANUAL_FURNACE_CONFIG.durationMs);
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(px + 6, py + ph - 9, pw - 12, 4);
+    ctx.fillStyle = "#fb923c";
+    ctx.fillRect(px + 6, py + ph - 9, (pw - 12) * pct, 4);
+  } else if (status === "done") {
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillRect(px + 6, py + ph - 15, pw - 12, 11);
+    ctx.fillStyle = "#11131b";
+    ctx.font = "bold 9px sans-serif";
+    ctx.fillText("可取锭", cx, py + ph - 9);
+  }
+}
+
+/**
+ * 绘制电动机器欠电警告小图标
+ */
+function drawLowPowerBadge(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  pw: number,
+  ts: number,
+): void {
+  if (Math.floor(ts / 350) % 2 !== 0) return;
+  ctx.fillStyle = "#be123c";
+  ctx.fillRect(px + pw - 15, py + 4, 11, 11);
+  ctx.fillStyle = "#fef08a";
+  ctx.font = "bold 9px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("⚡", px + pw - 9.5, py + 9.5);
+}
 
 /**
  * 绘制 16×10 工厂棋盘、所有主格建筑、传输物品与幽灵预览
@@ -28,6 +198,7 @@ export function drawFactory(
   view: RenderViewState,
 ): void {
   const { state, isPaused } = view;
+  const beltMs = getBeltMs(state);
   ctx.clearRect(0, 0, width, height);
 
   // 棋盘底格
@@ -61,6 +232,8 @@ export function drawFactory(
         const off = (flow - 6) * 0.9;
         drawArrow(ctx, cx + d.dx * off, cy + d.dy * off, m.dir, 16, "#64748b");
         if (m.item) drawItemIcon(ctx, cx, cy, m.item);
+      } else if (m.type === "cross_conveyor") {
+        drawCrossConveyor(ctx, m, px, py, beltMs, flow);
       } else if (m.type === "splitter") {
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
@@ -69,14 +242,62 @@ export function drawFactory(
         ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
         drawArrow(ctx, cx, cy, m.dir, 15, "#38bdf8");
         if (m.item) drawItemIcon(ctx, cx, cy, m.item);
-      } else if (m.type === "iron_input" || m.type === "copper_input") {
-        const isCu = m.type === "copper_input";
-        ctx.fillStyle = isCu ? "#431407" : "#172554";
+      } else if (m.type === "raw_input") {
+        const bound = m.boundItem ?? null;
+        const isOutOfStock = !!bound && ((state.warehouse[bound] || 0) <= 0 || !!m.shortage);
+        const blink = Math.floor(ts / 350) % 2 === 0;
+
+        ctx.fillStyle = isOutOfStock
+          ? blink
+            ? "#5f1325"
+            : "#3b0d19"
+          : bound === "copper_ore"
+            ? "#431407"
+            : bound === "coal"
+              ? "#1e293b"
+              : "#172554";
         ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
-        ctx.strokeStyle = isCu ? "#fb923c" : "#38bdf8";
+        ctx.strokeStyle = isOutOfStock
+          ? "#f43f5e"
+          : !bound
+            ? "#f59e0b"
+            : bound === "copper_ore"
+              ? "#fb923c"
+              : bound === "coal"
+                ? "#94a3b8"
+                : "#38bdf8";
         ctx.lineWidth = 2;
         ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
-        drawItemIcon(ctx, cx, cy, isCu ? "copper_ore" : "iron_ore");
+
+        if (bound) {
+          drawItemIcon(ctx, cx, cy - 3, bound, 9);
+        } else {
+          ctx.fillStyle = "#fbbf24";
+          ctx.font = "bold 14px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("?", cx, cy - 4);
+        }
+
+        // 未绑定或库存为 0 时绘制醒目缺料标识
+        if (!bound) {
+          ctx.fillStyle = "#b45309";
+          ctx.fillRect(px + 6, py + ph - 14, pw - 12, 10);
+          ctx.fillStyle = "#fef3c7";
+          ctx.font = "bold 9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("未绑", cx, py + ph - 9);
+        } else if (isOutOfStock) {
+          ctx.fillStyle = "#e11d48";
+          ctx.fillRect(px + 5, py + ph - 14, pw - 10, 10);
+          ctx.fillStyle = "#fff1f2";
+          ctx.font = "bold 9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("缺料", cx, py + ph - 9);
+        }
+
         drawPortMarkers(ctx, m.type, m.dir, m.mx, m.my);
       } else if (m.type === "output") {
         const blink = m.blocked && Math.floor(ts / 350) % 2 === 0;
@@ -90,16 +311,14 @@ export function drawFactory(
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(m.blocked ? "满" : "库", cx, cy);
-      } else if (
-        m.type === "electric_smelter" ||
-        m.type === "assembler" ||
-        m.type === "warehouse"
-      ) {
+      } else if (m.type === "manual_furnace") {
+        drawManualFurnace(ctx, m, px, py, ts);
+      } else if (m.type === "electric_smelter" || m.type === "assembler") {
         const style = MACHINE_STYLE_MAP[m.type]!;
         const maxMs = getBuildingProcessDurationMs(m.type);
         ctx.fillStyle = style.bg;
         ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
-        ctx.strokeStyle = style.bd;
+        ctx.strokeStyle = state.power.isLowPower ? "#f43f5e" : style.bd;
         ctx.lineWidth = 2;
         ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
 
@@ -116,11 +335,14 @@ export function drawFactory(
           ctx.fillStyle = style.bd;
           ctx.fillRect(px + 8, py + ph - 10, (pw - 16) * pct, 4);
         }
+        if (state.power.isLowPower && BUILDINGS[m.type].powerKw > 0) {
+          drawLowPowerBadge(ctx, px, py, pw, ts);
+        }
         drawPortMarkers(ctx, m.type, m.dir, m.mx, m.my);
       } else if (m.type === "precision_workshop") {
         ctx.fillStyle = "#2e1065";
         ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
-        ctx.strokeStyle = "#fbbf24";
+        ctx.strokeStyle = state.power.isLowPower ? "#f43f5e" : "#fbbf24";
         ctx.lineWidth = 2.5;
         ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
 
@@ -152,6 +374,9 @@ export function drawFactory(
         ctx.fillStyle = "#fbbf24";
         ctx.fillRect(px + 10, py + ph - 12, (pw - 20) * pct, 5);
 
+        if (state.power.isLowPower) {
+          drawLowPowerBadge(ctx, px, py, pw, ts);
+        }
         drawPortMarkers(ctx, m.type, m.dir, m.mx, m.my);
       }
     }

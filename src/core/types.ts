@@ -1,6 +1,7 @@
 import type { BuildingId } from "../data/buildings";
 import type { DirectionIndex } from "../data/config";
-import type { ItemId } from "../data/items";
+import type { FacilityId } from "../data/facilities";
+import type { ItemId, RawItemId } from "../data/items";
 import type { ContractId, PlotId, TechId } from "../data/market";
 
 /**
@@ -54,6 +55,40 @@ export interface BuildingPorts {
 }
 
 /**
+ * 十字交叉带单通道传输状态
+ */
+export interface CrossLaneState {
+  item: ItemId | null;
+  dir: Direction | null;
+  timer: number;
+}
+
+/**
+ * 十字交叉带双通道独立状态（水平与垂直互不干扰）
+ */
+export interface CrossConveyorChannels {
+  /** 水平通道（方向 1: 右 或 3: 左） */
+  horizontal: CrossLaneState;
+  /** 垂直通道（方向 0: 上 或 2: 下） */
+  vertical: CrossLaneState;
+}
+
+/**
+ * 手动土炉运行状态
+ */
+export type ManualFurnaceStatus = "idle" | "smelting" | "done";
+
+/**
+ * 手动土炉单格实例状态
+ */
+export interface ManualFurnaceState {
+  status: ManualFurnaceStatus;
+  timer: number;
+  /** 本轮完成后是否已发出通知，避免重复提示 */
+  notifiedDone: boolean;
+}
+
+/**
  * 多格建筑主格数据实体
  */
 export interface MasterCell {
@@ -70,6 +105,14 @@ export interface MasterCell {
   buf: Partial<Record<ItemId, number>>;
   splitIdx: number;
   blocked: boolean;
+  /** 原料进口绑定的原料类型（未绑定为 null） */
+  boundItem?: RawItemId | null;
+  /** 原料进口是否因未绑定或库存为 0 暂停输出 */
+  shortage?: boolean;
+  /** 十字交叉带双通道独立传输状态 */
+  cross?: CrossConveyorChannels;
+  /** 手动土炉状态 */
+  furnace?: ManualFurnaceState;
 }
 
 /**
@@ -85,6 +128,49 @@ export interface SlaveCell {
  * 网格单格数据类型
  */
 export type GridCell = MasterCell | SlaveCell | null;
+
+/**
+ * 工坊设施单槽位运行态
+ */
+export interface FacilitySlot {
+  readonly facilityId: FacilityId;
+  /** 燃料消耗计时器（ms，火力发电机专用） */
+  fuelTimerMs: number;
+  /** 当前燃料是否正在燃烧供能 */
+  isFueled: boolean;
+  /** 是否因全局仓库缺煤而停机 */
+  outOfFuel: boolean;
+}
+
+/**
+ * 工坊设施双分区槽位状态
+ */
+export interface FacilitiesState {
+  storage: (FacilitySlot | null)[];
+  energy: (FacilitySlot | null)[];
+}
+
+/**
+ * 全局电力系统运行时统计与储能状态
+ */
+export interface PowerState {
+  /** 当前发电机实时总发电功率（kW，不含蓄电池放电） */
+  genKw: number;
+  /** 当前全厂电动建筑总耗电需求（kW） */
+  demandKw: number;
+  /** 当前实际有效供电功率（含蓄电池放电补偿，kW） */
+  supplyKw: number;
+  /** 蓄电池当前充/放电速率（kW，正数为充电，负数为放电） */
+  batteryNetKw: number;
+  /** 当前蓄电池剩余电量（kW·s） */
+  batteryStoredKws: number;
+  /** 当前全厂蓄电池总容量上限（kW·s） */
+  batteryCapKws: number;
+  /** 全局供电效率 [0, 1]，电动机器按此比例缩放加工速度 */
+  efficiency: number;
+  /** 是否处于欠电告警状态（实际供电 < 总需求） */
+  isLowPower: boolean;
+}
 
 /**
  * 月度大宗订单运行时状态
@@ -120,7 +206,11 @@ export interface GameState {
   year: number;
   month: number;
   monthProg: number;
+  /** 主建筑等级（预留字段，用于后续扩展工坊设施槽位上限） */
+  mainBuildingLevel: number;
   warehouse: Record<ItemId, number>;
+  facilities: FacilitiesState;
+  power: PowerState;
   techs: Partial<Record<TechId, boolean>>;
   plots: Partial<Record<PlotId, boolean>>;
   contracts: Partial<Record<ContractId, ContractState>>;
@@ -145,9 +235,9 @@ export interface GameNotification {
 }
 
 /**
- * 五大导航页面标识
+ * 六大导航页面标识
  */
-export type TabId = "production" | "market" | "contracts" | "research" | "social";
+export type TabId = "production" | "facilities" | "market" | "contracts" | "research" | "social";
 
 /**
  * 支持的游戏倍速

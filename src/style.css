@@ -324,7 +324,7 @@ main {
 
 .cat-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin-bottom: 8px;
 }
@@ -559,7 +559,8 @@ th {
   color: #ffe4e6;
 }
 
-#modal-mask {
+#modal-mask,
+#simple-market-mask {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.72);
@@ -576,4 +577,167 @@ th {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* v0.4 电力欠电警告、工坊设施槽位、快捷操作与简易集市 */
+.power-low {
+  border-color: var(--rose) !important;
+  background: rgba(136, 19, 55, 0.45) !important;
+  animation: blinkRed 1s infinite;
+}
+.power-tag {
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(244, 63, 94, 0.18);
+  color: #fda4af;
+  font-weight: 700;
+}
+.facility-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+@media (max-width: 1020px) {
+  .facility-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .facility-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.slot-card {
+  background: #141722;
+  border: 2px solid var(--border);
+  border-radius: 6px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 158px;
+}
+.slot-occupied {
+  border-color: var(--teal);
+  background: rgba(19, 78, 74, 0.16);
+}
+.slot-warn {
+  border-color: var(--rose) !important;
+  background: rgba(136, 19, 55, 0.22) !important;
+}
+.slot-empty {
+  border-style: dashed;
+}
+.slot-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.slot-index {
+  font-size: 10px;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+.slot-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #262c40;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+.slot-badge-teal {
+  background: rgba(20, 184, 166, 0.2);
+  color: var(--teal-light);
+}
+.slot-badge-amber {
+  background: rgba(245, 158, 11, 0.22);
+  color: var(--amber-light);
+}
+.slot-badge-rose {
+  background: rgba(244, 63, 94, 0.25);
+  color: #fda4af;
+}
+.slot-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.slot-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.slot-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tile-popup {
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border-color: var(--amber);
+  background: #171b29;
+}
+.tp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.tp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-info {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.simple-market-box {
+  max-width: 520px;
+  width: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sm-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--teal-light);
+  margin-bottom: 6px;
+}
+.sm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sm-row {
+  background: #141722;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sm-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.sm-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
 }

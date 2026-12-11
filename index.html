@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>像素工坊：供应链物语 v0.3</title>
+    <title>像素工坊：供应链物语 v0.4</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -17,9 +17,9 @@
               <div>
                 <h1>
                   像素工坊：供应链物语
-                  <span style="font-size: 11px; color: var(--teal-light)">v0.3</span>
+                  <span style="font-size: 11px; color: var(--teal-light)">v0.4</span>
                 </h1>
-                <div class="brand-sub">16×10 多格建筑重构 · 仓库爆仓机制</div>
+                <div class="brand-sub">全局电力系统 · 工坊设施槽位 · 十字交叉带 · 简易集市</div>
               </div>
             </div>
 
@@ -27,7 +27,7 @@
               <span style="font-size: 15px">💰</span>
               <div>
                 <div class="stat-label">资金</div>
-                <div id="hud-gold" class="stat-val mono">300G</div>
+                <div id="hud-gold" class="stat-val mono">500G</div>
               </div>
             </div>
 
@@ -35,7 +35,7 @@
             <div
               id="hud-wh-pill"
               class="stat-pill"
-              title="仓库满时成品出口亮红灯并堵塞产线，可去交易区卖货或建造中转仓库扩容"
+              title="仓库满时成品出口亮红灯并堵塞产线，可在简易集市卖货或前往工坊设施建造基础仓库扩容"
             >
               <span style="font-size: 15px">📦</span>
               <div>
@@ -47,11 +47,49 @@
                     id="hud-wh-text"
                     class="mono"
                     style="font-weight: 800; color: var(--teal-light)"
-                    >0 / 30</span
+                    >25 / 30</span
                   >
                 </div>
-                <div class="bar-track" style="width: 110px">
-                  <div id="hud-wh-bar" class="bar-fill" style="width: 0%"></div>
+                <div class="bar-track" style="width: 100px">
+                  <div id="hud-wh-bar" class="bar-fill" style="width: 83%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 全局电力与蓄电池电量条 -->
+            <div
+              id="hud-power-pill"
+              class="stat-pill"
+              style="cursor: pointer"
+              title="点击前往【工坊设施】管理发电机与蓄电池；欠电时电动机器按 实际供电/总需求 降速"
+            >
+              <span style="font-size: 15px">⚡</span>
+              <div>
+                <div
+                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
+                >
+                  <span style="font-weight: 700">电力</span>
+                  <span
+                    id="hud-power-text"
+                    class="mono"
+                    style="font-weight: 800; color: var(--teal-light)"
+                    >0/0kW</span
+                  >
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px">
+                  <div class="bar-track" style="width: 72px; margin-top: 0">
+                    <div
+                      id="hud-bat-bar"
+                      class="bar-fill"
+                      style="width: 0%; background: #38bdf8"
+                    ></div>
+                  </div>
+                  <span
+                    id="hud-bat-text"
+                    class="mono"
+                    style="font-size: 10px; color: var(--text-muted)"
+                    >🔋无电池</span
+                  >
                 </div>
               </div>
             </div>
@@ -65,7 +103,7 @@
                   <span id="hud-date" style="font-weight: 700">第1年 1月</span>
                   <span id="hud-month-sec" class="mono" style="color: var(--text-muted)">40s</span>
                 </div>
-                <div class="bar-track" style="width: 86px">
+                <div class="bar-track" style="width: 80px">
                   <div id="hud-month-bar" class="bar-fill" style="width: 0%"></div>
                 </div>
               </div>
@@ -73,6 +111,10 @@
           </div>
 
           <div class="hud-group">
+            <button id="btn-simple-market" class="btn btn-teal" title="打开简易集市买卖原料与成品">
+              🏪 简易集市
+            </button>
+
             <div id="status-badge" class="status-badge status-on mono">
               <span
                 id="status-dot"
@@ -105,6 +147,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
             font-size: 12px;
             color: #fecdd3;
           "
@@ -112,9 +155,12 @@
           <span>
             🚨
             <b>仓库已满！</b
-            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或建造【中转仓库】扩容！
+            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或前往【工坊设施】建造【基础仓库】扩容！
           </span>
-          <button id="btn-goto-market" class="btn btn-sm btn-amber">立即去卖货</button>
+          <div style="display: flex; gap: 6px">
+            <button id="btn-goto-market" class="btn btn-sm btn-amber">🏪 打开简易集市</button>
+            <button id="btn-goto-facilities" class="btn btn-sm btn-teal">🏗️ 工坊设施扩容</button>
+          </div>
         </div>
 
         <!-- 引导目标条 -->
@@ -122,7 +168,7 @@
           <div style="display: flex; align-items: center; gap: 8px">
             <span class="milestone-tag">当前目标</span>
             <span id="milestone-text" style="color: #fde68a">
-              1. 观察左侧 2×1 电动熔炼炉运转，前往【交易区】卖掉铁锭赚取资金！
+              1. 点击棋盘上的【手动土炉】冶炼铁锭，再打开【简易集市】或【交易区】卖出铁锭！
             </span>
           </div>
           <span
@@ -136,10 +182,11 @@
       </div>
     </header>
 
-    <!-- 5大导航标签 -->
+    <!-- 6大导航标签 -->
     <nav>
       <div class="wrap nav-inner">
         <button id="tab-production" data-tab="production" class="nav-tab active">🏭 生产区</button>
+        <button id="tab-facilities" data-tab="facilities" class="nav-tab">🏗️ 工坊设施</button>
         <button id="tab-market" data-tab="market" class="nav-tab">📦 交易区</button>
         <button id="tab-contracts" data-tab="contracts" class="nav-tab">📜 大宗与地产</button>
         <button id="tab-research" data-tab="research" class="nav-tab">🔬 研究所</button>
@@ -151,7 +198,7 @@
     <main class="wrap">
       <!-- ==================== 1. 生产区 ==================== -->
       <section id="view-production" class="prod-layout">
-        <!-- 左侧 4 大分类建筑目录 -->
+        <!-- 左侧 3 大分类建筑目录 -->
         <div style="display: flex; flex-direction: column; gap: 10px">
           <div class="panel" style="padding: 10px">
             <div
@@ -163,7 +210,7 @@
               "
             >
               <span style="font-weight: 800; color: var(--amber-light); font-size: 13px">
-                🛠️ 建筑目录 (4大分类)
+                🛠️ 生产网格建筑目录
               </span>
               <button id="btn-rotate" class="btn btn-sm" title="按 R 键旋转方向">
                 旋转 (R):
@@ -177,7 +224,6 @@
               <button id="cat-io" data-cat="io" class="cat-tab active">进出口</button>
               <button id="cat-belt" data-cat="belt" class="cat-tab">传送带</button>
               <button id="cat-prod" data-cat="prod" class="cat-tab">生产建筑</button>
-              <button id="cat-func" data-cat="func" class="cat-tab">功能建筑</button>
             </div>
 
             <div id="tool-list" class="tool-list"></div>
@@ -226,6 +272,8 @@
                 line-height: 1.6;
               "
             >
+              • 点击棋盘上的
+              <b style="color: var(--amber-light)">手动土炉 / 原料进口</b> 可弹出快捷操作菜单<br />
               • <b style="color: var(--teal-light)">青色 IN</b> = 入口方位，<b
                 style="color: var(--amber-light)"
                 >琥珀 OUT</b
@@ -248,17 +296,82 @@
             <div style="display: flex; gap: 12px; font-size: 11px">
               <span>
                 传送带速度:
-                <b id="quick-belt-spd" class="mono" style="color: var(--teal-light)">1.6s/格</b>
+                <b id="quick-belt-spd" class="mono" style="color: var(--teal-light)">1.60s/格</b>
               </span>
               <span>
-                中转仓库:
-                <b id="quick-wh-cnt" class="mono" style="color: var(--amber-light)">0 座</b>
+                工坊设施:
+                <b id="quick-fac-cnt" class="mono" style="color: var(--amber-light)"
+                  >仓0/4 · 电0/4</b
+                >
               </span>
             </div>
           </div>
           <div id="canvas-wrap">
             <canvas id="factory-canvas" width="704" height="440"></canvas>
           </div>
+
+          <!-- 棋盘建筑快捷操作菜单（手动土炉 / 原料进口） -->
+          <div id="tile-popup" class="panel tile-popup hidden">
+            <div class="tp-header">
+              <span id="tile-popup-title" style="font-weight: 800; color: var(--amber-light)">
+                快捷操作
+              </span>
+              <button id="tile-popup-close" class="btn btn-sm">✕ 关闭</button>
+            </div>
+            <div id="tile-popup-body" class="tp-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 1.5 工坊设施（独立槽位面板） ==================== -->
+      <section
+        id="view-facilities"
+        class="hidden"
+        style="display: flex; flex-direction: column; gap: 12px"
+      >
+        <div class="panel" style="padding: 14px">
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 8px;
+              margin-bottom: 10px;
+            "
+          >
+            <div>
+              <h2 style="font-size: 15px; color: var(--teal-light)">
+                📦 仓储区槽位
+                <span class="size-tag mono" style="margin-left: 6px">
+                  主建筑 <span id="fac-main-lv">Lv.1</span>
+                </span>
+              </h2>
+              <p
+                id="fac-storage-meta"
+                style="font-size: 12px; color: var(--text-muted); margin-top: 3px"
+              >
+                已用 0 / 4 槽
+              </p>
+            </div>
+            <span style="font-size: 11px; color: var(--text-dim)">
+              已移出生产网格，不占用 16×10 产线空间（后续升级主建筑可扩展槽位上限）
+            </span>
+          </div>
+          <div id="storage-slots-grid" class="facility-grid"></div>
+        </div>
+
+        <div class="panel" style="padding: 14px">
+          <div style="margin-bottom: 10px">
+            <h2 style="font-size: 15px; color: var(--amber-light)">⚡ 能源区槽位与全局电网</h2>
+            <p
+              id="fac-energy-meta"
+              style="font-size: 12px; color: var(--teal-light); margin-top: 3px"
+            >
+              已用 0 / 4 槽
+            </p>
+          </div>
+          <div id="energy-slots-grid" class="facility-grid"></div>
         </div>
       </section>
 
@@ -569,6 +682,32 @@
         <div style="display: flex; justify-content: flex-end; gap: 8px">
           <button id="modal-cancel" class="btn">取消</button>
           <button id="modal-ok" class="btn btn-amber">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 简易集市弹窗 -->
+    <div id="simple-market-mask" class="hidden">
+      <div class="panel simple-market-box">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+          <div>
+            <h3 style="font-size: 15px; color: var(--amber-light)">🏪 简易集市</h3>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
+              资金 <b id="sm-gold" class="mono" style="color: var(--amber-light)">500G</b> · 仓库
+              <b id="sm-wh" class="mono" style="color: var(--teal-light)">25 / 30</b>
+            </div>
+          </div>
+          <button id="simple-market-close" class="btn btn-sm">✕ 关闭</button>
+        </div>
+
+        <div>
+          <div class="sm-section-title">📥 买入原料（受仓库容量上限限制）</div>
+          <div id="simple-market-buy-list" class="sm-list"></div>
+        </div>
+
+        <div>
+          <div class="sm-section-title" style="color: var(--amber-light)">📤 卖出成品</div>
+          <div id="simple-market-sell-list" class="sm-list"></div>
         </div>
       </div>
     </div>

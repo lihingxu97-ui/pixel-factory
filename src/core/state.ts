@@ -1,25 +1,33 @@
-import { INITIAL_GOLD, STARTER_LINE } from "../data/config";
+import { INITIAL_GOLD, INITIAL_WAREHOUSE_STOCK, STARTER_LINE } from "../data/config";
+import { INITIAL_MAIN_BUILDING_LEVEL } from "../data/facilities";
+import { createInitialFacilities } from "./facilities";
 import { createEmptyGrid, placeBuildingRaw } from "./grid";
+import { createInitialPowerState, recomputePowerSnapshot } from "./power";
 import type { GameState } from "./types";
 
 /**
- * 构建 v0.3 初始空白游戏状态树
+ * 构建 v0.4 初始游戏状态树（含 500G、15 铁矿、10 煤炭、主建筑等级与工坊设施槽位）
  */
 export function createInitialState(): GameState {
+  const mainBuildingLevel = INITIAL_MAIN_BUILDING_LEVEL;
   return {
     gold: INITIAL_GOLD,
     year: 1,
     month: 1,
     monthProg: 0,
+    mainBuildingLevel,
     warehouse: {
-      iron_ore: 0,
-      copper_ore: 0,
-      iron_ingot: 0,
-      copper_ingot: 0,
-      gear: 0,
-      copper_wire: 0,
-      precision_mech: 0,
+      iron_ore: INITIAL_WAREHOUSE_STOCK.iron_ore ?? 0,
+      copper_ore: INITIAL_WAREHOUSE_STOCK.copper_ore ?? 0,
+      coal: INITIAL_WAREHOUSE_STOCK.coal ?? 0,
+      iron_ingot: INITIAL_WAREHOUSE_STOCK.iron_ingot ?? 0,
+      copper_ingot: INITIAL_WAREHOUSE_STOCK.copper_ingot ?? 0,
+      gear: INITIAL_WAREHOUSE_STOCK.gear ?? 0,
+      copper_wire: INITIAL_WAREHOUSE_STOCK.copper_wire ?? 0,
+      precision_mech: INITIAL_WAREHOUSE_STOCK.precision_mech ?? 0,
     },
+    facilities: createInitialFacilities(mainBuildingLevel),
+    power: createInitialPowerState(),
     techs: {},
     plots: {},
     contracts: {},
@@ -36,16 +44,17 @@ export function createInitialState(): GameState {
 }
 
 /**
- * 根据配置放置开局预设示范产线
+ * 根据配置放置开局预设起步建筑
  */
 export function setupStarterLine(state: GameState): void {
   for (const entry of STARTER_LINE) {
-    placeBuildingRaw(state.grid, entry.type, entry.mx, entry.my, entry.dir);
+    placeBuildingRaw(state.grid, entry.type, entry.mx, entry.my, entry.dir, entry.boundItem);
   }
+  recomputePowerSnapshot(state);
 }
 
 /**
- * 创建并挂载好开局示范产线的完整游戏状态
+ * 创建并挂载好开局起步建筑的完整游戏状态
  */
 export function createStarterGameState(): GameState {
   const state = createInitialState();

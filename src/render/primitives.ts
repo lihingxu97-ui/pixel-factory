@@ -29,26 +29,27 @@ export function drawArrow(
 }
 
 /**
- * 绘制物品像素方块与简写标识
+ * 绘制物品像素方块与简写标识（支持自定义尺寸与深色物品文字反色）
  */
 export function drawItemIcon(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   itemId: ItemId,
+  radius: number = 11,
 ): void {
   const it = ITEMS[itemId];
   if (!it) return;
-  const r = 11;
+  const r = radius;
   ctx.fillStyle = it.color;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   ctx.strokeStyle = "#0b0d14";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = r >= 10 ? 2 : 1.5;
   ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
-  ctx.fillStyle = "rgba(255,255,255,0.45)";
-  ctx.fillRect(cx - r + 2, cy - r + 2, 7, 3);
-  ctx.fillStyle = "#0f172a";
-  ctx.font = "bold 10px sans-serif";
+  ctx.fillStyle = "rgba(255,255,255,0.4)";
+  ctx.fillRect(cx - r + 2, cy - r + 2, Math.max(4, Math.floor(r * 0.65)), 2.5);
+  ctx.fillStyle = it.textColor ?? "#0f172a";
+  ctx.font = `bold ${r >= 10 ? 10 : 9}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(it.short[0], cx, cy + 1);

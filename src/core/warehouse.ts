@@ -1,16 +1,21 @@
-import { BUILDINGS } from "../data/buildings";
 import {
   BASE_BELT_MS,
   BASE_CAP_TECH_BONUS,
   BASE_WAREHOUSE_CAP,
   FAST_BELT_MS,
-  GRID_H,
-  GRID_W,
   PRICE_UP_MULT,
-  WAREHOUSE_BUILDING_CAP_BONUS,
 } from "../data/config";
-import { ITEM_LIST, ITEMS, type ItemId } from "../data/items";
-import { CONTRACTS, PLOTS, TECHS, type ContractId, type PlotId, type TechId } from "../data/market";
+import { ITEM_LIST, ITEMS, type ItemId, type RawItemId } from "../data/items";
+import {
+  CONTRACTS,
+  PLOTS,
+  SIMPLE_MARKET_BUY,
+  SIMPLE_MARKET_SELL,
+  TECHS,
+  type ContractId,
+  type PlotId,
+  type TechId,
+} from "../data/market";
 import {
   NPC_CHAT_AFFECTION,
   NPC_GIFTS,
@@ -19,6 +24,7 @@ import {
   type NpcGiftConfig,
   type NpcLine,
 } from "../data/npc";
+import { getStorageFacilityCapBonus, getStorageFacilityCount } from "./facilities";
 import type { GameNotification, GameState } from "./types";
 
 /**
@@ -29,28 +35,18 @@ export function getWarehouseUsed(state: GameState): number {
 }
 
 /**
- * 统计当前网格上已建造的中转仓库数量
+ * 统计工坊设施仓储区已建造的基础仓库数量
  */
 export function getWarehouseCount(state: GameState): number {
-  let count = 0;
-  for (let y = 0; y < GRID_H; y += 1) {
-    for (let x = 0; x < GRID_W; x += 1) {
-      const cell = state.grid[y][x];
-      if (cell && cell.isMaster && cell.type === "warehouse") {
-        count += 1;
-      }
-    }
-  }
-  return count;
+  return getStorageFacilityCount(state);
 }
 
 /**
- * 计算当前全局仓库上限（基础容量 + 科技加成 + 中转仓库加成）
+ * 计算当前全局仓库上限（基础容量 + 科技加成 + 工坊设施基础仓库加成）
  */
 export function getWarehouseCap(state: GameState): number {
-  const whBonus = BUILDINGS.warehouse.warehouseCapBonus ?? WAREHOUSE_BUILDING_CAP_BONUS;
   const techBonus = state.techs.base_cap ? BASE_CAP_TECH_BONUS : 0;
-  return BASE_WAREHOUSE_CAP + techBonus + getWarehouseCount(state) * whBonus;
+  return BASE_WAREHOUSE_CAP + techBonus + getStorageFacilityCapBonus(state);
 }
 
 /**
@@ -66,6 +62,77 @@ export function isWarehouseFull(state: GameState): boolean {
 export function getItemPrice(state: GameState, id: ItemId): number {
   const mult = state.techs.price_up ? PRICE_UP_MULT : 1;
   return Math.round(ITEMS[id].price * mult);
+}
+
+/**
+ * 计算简易集市成品卖出单价（含品牌溢价科技）
+ */
+export function getSimpleMarketSellPrice(
+  state: GameState,
+  id: Extract<ItemId, "iron_ingot" | "gear">,
+): number {
+  const entry = SIMPLE_MARKET_SELL.find((item) => item.itemId === id);
+  if (!entry) return getItemPrice(state, id);
+  const mult = state.techs.price_up ? PRICE_UP_MULT : 1;
+  return Math.round(entry.sellPrice * mult);
+}
+
+export type BuySimpleMarketResult =
+  | { readonly ok: true; readonly qty: number; readonly cost: number }
+  | {
+      readonly ok: false;
+      readonly reason: "invalid_item" | "warehouse_full" | "insufficient_gold";
+    };
+
+/**
+ * 在【简易集市】买入原料（受全局仓库容量上限与资金限制）
+ */
+export function buySimpleMarketItem(
+  state: GameState,
+  itemId: RawItemId,
+  requestedQty: number,
+): BuySimpleMarketResult {
+  const entry = SIMPLE_MARKET_BUY.find((item) => item.itemId === itemId);
+  if (!entry || requestedQty <= 0) {
+    return { ok: false, reason: "invalid_item" };
+  }
+
+  const space = Math.max(0, getWarehouseCap(state) - getWarehouseUsed(state));
+  if (space <= 0) {
+    return { ok: false, reason: "warehouse_full" };
+  }
+
+  const maxAffordable = Math.floor(state.gold / entry.buyPrice);
+  if (maxAffordable <= 0) {
+    return { ok: false, reason: "insufficient_gold" };
+  }
+
+  const qty = Math.min(requestedQty, space, maxAffordable);
+  const cost = qty * entry.buyPrice;
+  state.gold -= cost;
+  state.warehouse[itemId] = (state.warehouse[itemId] || 0) + qty;
+  return { ok: true, qty, cost };
+}
+
+/**
+ * 在【简易集市】卖出成品，返回实际卖出件数与金币收入
+ */
+export function sellSimpleMarketItem(
+  state: GameState,
+  itemId: Extract<ItemId, "iron_ingot" | "gear">,
+  requestedQty: number,
+): { readonly qty: number; readonly earn: number } {
+  const available = state.warehouse[itemId] || 0;
+  const qty = Math.min(available, Math.max(0, requestedQty));
+  if (qty <= 0) return { qty: 0, earn: 0 };
+
+  const earn = qty * getSimpleMarketSellPrice(state, itemId);
+  state.warehouse[itemId] = available - qty;
+  state.gold += earn;
+  if (itemId === "iron_ingot") {
+    state.stats.soldIngot = true;
+  }
+  return { qty, earn };
 }
 
 /**

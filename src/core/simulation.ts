@@ -2,19 +2,114 @@ import { BUILDINGS } from "../data/buildings";
 import {
   DIRS,
   MACHINE_BUFFER_LIMIT,
+  MANUAL_FURNACE_CONFIG,
   MONTH_SEC,
   PRODUCTION_WINDOW_MS,
   SPLITTER_DIR_OFFSETS,
 } from "../data/config";
-import { ITEMS, type ItemId } from "../data/items";
+import { ITEMS, type ItemId, type RawItemId } from "../data/items";
 import { CONTRACTS, PLOTS } from "../data/market";
 import { findReadyRecipe, getRecipesForBuilding, isAcceptedMachineInput } from "../data/recipes";
 import { collectMasters, getMasterAt, getPorts } from "./grid";
-import type { GameNotification, GameState, SpeedMultiplier } from "./types";
+import { stepPower } from "./power";
+import type { Direction, GameNotification, GameState, SpeedMultiplier } from "./types";
 import { getBeltMs, getWarehouseCap, getWarehouseUsed, isWarehouseFull } from "./warehouse";
 
 /**
- * 尝试向目标格推送一件物品（支持传送带/分流器、成品出口爆仓校验、多格机器端口匹配）
+ * 为指定坐标的【原料进口】绑定或解绑原料类型
+ */
+export function bindRawInputItem(
+  state: GameState,
+  mx: number,
+  my: number,
+  itemId: RawItemId | null,
+): boolean {
+  const m = getMasterAt(state.grid, mx, my);
+  if (!m || m.type !== "raw_input") return false;
+  m.boundItem = itemId;
+  m.timer = 0;
+  m.shortage = !itemId || (state.warehouse[itemId] || 0) <= 0;
+  return true;
+}
+
+export type LoadManualFurnaceResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "busy" | "missing_iron" | "missing_coal" | "missing_both";
+    };
+
+/**
+ * 向指定坐标的【手动土炉】投入 1 铁矿 + 1 煤炭（从全局仓库扣除）并启动 3 秒冶炼
+ */
+export function loadManualFurnace(
+  state: GameState,
+  mx: number,
+  my: number,
+): LoadManualFurnaceResult {
+  const m = getMasterAt(state.grid, mx, my);
+  if (!m || m.type !== "manual_furnace" || !m.furnace) {
+    return { ok: false, reason: "not_found" };
+  }
+  if (m.furnace.status !== "idle") {
+    return { ok: false, reason: "busy" };
+  }
+
+  const needIron = MANUAL_FURNACE_CONFIG.inputs.iron_ore;
+  const needCoal = MANUAL_FURNACE_CONFIG.inputs.coal;
+  const hasIron = (state.warehouse.iron_ore || 0) >= needIron;
+  const hasCoal = (state.warehouse.coal || 0) >= needCoal;
+
+  if (!hasIron && !hasCoal) return { ok: false, reason: "missing_both" };
+  if (!hasIron) return { ok: false, reason: "missing_iron" };
+  if (!hasCoal) return { ok: false, reason: "missing_coal" };
+
+  state.warehouse.iron_ore -= needIron;
+  state.warehouse.coal -= needCoal;
+  m.furnace.status = "smelting";
+  m.furnace.timer = 0;
+  m.furnace.notifiedDone = false;
+  return { ok: true };
+}
+
+export type CollectManualFurnaceResult =
+  | { readonly ok: true; readonly itemId: ItemId; readonly qty: number }
+  | { readonly ok: false; readonly reason: "not_found" | "not_ready" | "warehouse_full" };
+
+/**
+ * 从已完成冶炼的【手动土炉】取出 1 铁锭至全局仓库（受仓库上限校验）
+ */
+export function collectManualFurnace(
+  state: GameState,
+  mx: number,
+  my: number,
+  nowMs: number = Date.now(),
+): CollectManualFurnaceResult {
+  const m = getMasterAt(state.grid, mx, my);
+  if (!m || m.type !== "manual_furnace" || !m.furnace) {
+    return { ok: false, reason: "not_found" };
+  }
+  if (m.furnace.status !== "done") {
+    return { ok: false, reason: "not_ready" };
+  }
+
+  const qty = MANUAL_FURNACE_CONFIG.outputQty;
+  const space = getWarehouseCap(state) - getWarehouseUsed(state);
+  if (space < qty) {
+    return { ok: false, reason: "warehouse_full" };
+  }
+
+  const outItem = MANUAL_FURNACE_CONFIG.output;
+  state.warehouse[outItem] = (state.warehouse[outItem] || 0) + qty;
+  state.prodTimes.push(nowMs);
+  m.furnace.status = "idle";
+  m.furnace.timer = 0;
+  m.furnace.notifiedDone = false;
+  return { ok: true, itemId: outItem, qty };
+}
+
+/**
+ * 尝试向目标格推送一件物品（支持传送带/分流器、十字交叉带双通道、成品出口爆仓校验、多格机器端口匹配）
  */
 export function tryPushTo(
   state: GameState,
@@ -22,6 +117,7 @@ export function tryPushTo(
   ty: number,
   itemId: ItemId,
   nowMs: number = Date.now(),
+  pushDir?: Direction,
 ): boolean {
   const m = getMasterAt(state.grid, tx, ty);
   if (!m) return false;
@@ -30,6 +126,19 @@ export function tryPushTo(
     if (m.item === null) {
       m.item = itemId;
       m.timer = 0;
+      return true;
+    }
+    return false;
+  }
+
+  if (m.type === "cross_conveyor") {
+    if (!m.cross || pushDir === undefined) return false;
+    // 水平方向(1:右, 3:左)走 horizontal 通道；垂直方向(0:上, 2:下)走 vertical 通道
+    const lane = pushDir === 1 || pushDir === 3 ? m.cross.horizontal : m.cross.vertical;
+    if (lane.item === null) {
+      lane.item = itemId;
+      lane.dir = pushDir;
+      lane.timer = 0;
       return true;
     }
     return false;
@@ -67,70 +176,129 @@ export function tryPushTo(
 }
 
 /**
- * 单步模拟网格生产、物流推进与入口产矿（纯数据计算）
+ * 单步模拟电力演算、手动土炉冶炼、电动生产加工、双通道交叉带物流与原料进口扣库存输出
  */
-export function stepSimulation(state: GameState, dtMs: number, nowMs: number = Date.now()): void {
+export function stepSimulation(
+  state: GameState,
+  dtMs: number,
+  nowMs: number = Date.now(),
+): GameNotification[] {
+  const notifications: GameNotification[] = [];
+
+  // 0. 推进全局电力系统（含火力发电机耗煤与蓄电池自动充放电）
+  const power = stepPower(state, dtMs);
   const beltMs = getBeltMs(state);
   const isFull = isWarehouseFull(state);
   const masters = collectMasters(state.grid);
 
-  // 1. 更新成品出口红灯状态
+  // 1. 更新成品出口红灯状态 & 手动土炉 3 秒冶炼（0kW，不受欠电影响）
   for (const m of masters) {
     if (m.type === "output") {
       m.blocked = isFull;
+    } else if (m.type === "manual_furnace" && m.furnace && m.furnace.status === "smelting") {
+      m.furnace.timer += dtMs;
+      if (m.furnace.timer >= MANUAL_FURNACE_CONFIG.durationMs) {
+        m.furnace.timer = MANUAL_FURNACE_CONFIG.durationMs;
+        m.furnace.status = "done";
+        if (!m.furnace.notifiedDone) {
+          m.furnace.notifiedDone = true;
+          notifications.push({
+            message: `🔥 手动土炉 (${m.mx}, ${m.my}) 冶炼完成！点击土炉取出 1 铁锭`,
+            level: "amber",
+          });
+        }
+      }
     }
   }
 
-  // 2. 生产建筑加工与输出
+  // 2. 电动生产建筑加工与输出（按 实际供电 / 总需求 比例缩放加工速度）
   for (const m of masters) {
     if (getRecipesForBuilding(m.type).length === 0) continue;
 
     const ports = getPorts(m.type, m.dir, m.mx, m.my);
     const out = ports.outputs[0];
+    const powerKw = BUILDINGS[m.type].powerKw;
+    const effectiveDtMs = powerKw > 0 ? dtMs * power.efficiency : dtMs;
 
     if (!m.outputItem) {
       const recipe = findReadyRecipe(m.type, m.buf);
       if (recipe) {
-        m.timer += dtMs;
-        if (m.timer >= recipe.durationMs) {
-          for (const [inputId, required] of Object.entries(recipe.inputs) as [ItemId, number][]) {
-            m.buf[inputId] = (m.buf[inputId] ?? 0) - required;
+        if (effectiveDtMs > 0) {
+          m.timer += effectiveDtMs;
+          if (m.timer >= recipe.durationMs) {
+            for (const [inputId, required] of Object.entries(recipe.inputs) as [ItemId, number][]) {
+              m.buf[inputId] = (m.buf[inputId] ?? 0) - required;
+            }
+            m.outputItem = recipe.output;
+            m.timer = 0;
           }
-          m.outputItem = recipe.output;
-          m.timer = 0;
         }
       } else {
         m.timer = 0;
       }
     }
 
-    if (m.outputItem && out && tryPushTo(state, out.tx, out.ty, m.outputItem, nowMs)) {
+    if (m.outputItem && out && tryPushTo(state, out.tx, out.ty, m.outputItem, nowMs, out.dir)) {
       m.outputItem = null;
     }
   }
 
-  // 3. 传送带与分流器推进
+  // 3. 传送带、十字交叉带与分流器推进（0kW，不受欠电影响；同帧刚入格的物品不二次推进，保证四方向对称）
+  const arrivedBelts = new Set<object>();
+  const pushFromBelt = (tx: number, ty: number, itemId: ItemId, pushDir: Direction): boolean => {
+    const target = getMasterAt(state.grid, tx, ty);
+    if (!tryPushTo(state, tx, ty, itemId, nowMs, pushDir)) return false;
+    if (target) {
+      if (target.type === "cross_conveyor" && target.cross) {
+        const lane =
+          pushDir === 1 || pushDir === 3 ? target.cross.horizontal : target.cross.vertical;
+        arrivedBelts.add(lane);
+      } else if (target.type === "conveyor" || target.type === "splitter") {
+        arrivedBelts.add(target);
+      }
+    }
+    return true;
+  };
+
   for (const m of masters) {
-    if (m.type === "conveyor" && m.item) {
+    if (m.type === "conveyor" && m.item && !arrivedBelts.has(m)) {
       m.timer += dtMs;
       if (m.timer >= beltMs) {
         const d = DIRS[m.dir];
-        if (tryPushTo(state, m.mx + d.dx, m.my + d.dy, m.item, nowMs)) {
+        if (pushFromBelt(m.mx + d.dx, m.my + d.dy, m.item, m.dir)) {
           m.item = null;
           m.timer = 0;
         } else {
           m.timer = beltMs; // 堵车停在末端
         }
       }
-    } else if (m.type === "splitter" && m.item) {
+    } else if (m.type === "cross_conveyor" && m.cross) {
+      // 水平与垂直双通道完全独立推进，互不阻塞、不串道
+      const lanes = [m.cross.horizontal, m.cross.vertical];
+      for (const lane of lanes) {
+        if (lane.item && lane.dir !== null && !arrivedBelts.has(lane)) {
+          lane.timer += dtMs;
+          if (lane.timer >= beltMs) {
+            const d = DIRS[lane.dir];
+            if (pushFromBelt(m.mx + d.dx, m.my + d.dy, lane.item, lane.dir)) {
+              lane.item = null;
+              lane.dir = null;
+              lane.timer = 0;
+            } else {
+              lane.timer = beltMs;
+            }
+          }
+        }
+      }
+    } else if (m.type === "splitter" && m.item && !arrivedBelts.has(m)) {
       m.timer += dtMs;
       if (m.timer >= beltMs) {
         let pushed = false;
         for (let k = 0; k < SPLITTER_DIR_OFFSETS.length; k += 1) {
           const offset = SPLITTER_DIR_OFFSETS[(m.splitIdx + k) % SPLITTER_DIR_OFFSETS.length];
-          const dirIdx = (m.dir + offset) % 4;
+          const dirIdx = ((m.dir + offset) % 4) as Direction;
           const d = DIRS[dirIdx];
-          if (tryPushTo(state, m.mx + d.dx, m.my + d.dy, m.item, nowMs)) {
+          if (pushFromBelt(m.mx + d.dx, m.my + d.dy, m.item, dirIdx)) {
             m.item = null;
             m.timer = 0;
             m.splitIdx = (m.splitIdx + k + 1) % SPLITTER_DIR_OFFSETS.length;
@@ -145,21 +313,41 @@ export function stepSimulation(state: GameState, dtMs: number, nowMs: number = D
     }
   }
 
-  // 4. 矿石入口定时产出
+  // 4. 原料进口：必须绑定原料并从全局仓库扣除库存，缺料时暂停并标红提示
+  const spawnIntervalMs = BUILDINGS.raw_input.spawnIntervalMs ?? 2400;
   for (const m of masters) {
-    const def = BUILDINGS[m.type];
-    if (!def.spawnItem || !def.spawnIntervalMs) continue;
+    if (m.type !== "raw_input") continue;
+    const bound = m.boundItem;
+    if (!bound) {
+      m.shortage = true;
+      m.timer = 0;
+      continue;
+    }
 
+    const stock = state.warehouse[bound] || 0;
+    if (stock <= 0) {
+      m.shortage = true;
+      m.timer = 0;
+      continue;
+    }
+
+    m.shortage = false;
     m.timer += dtMs;
-    if (m.timer >= def.spawnIntervalMs) {
+    if (m.timer >= spawnIntervalMs) {
       const d = DIRS[m.dir];
-      if (tryPushTo(state, m.mx + d.dx, m.my + d.dy, def.spawnItem, nowMs)) {
+      if (tryPushTo(state, m.mx + d.dx, m.my + d.dy, bound, nowMs, m.dir)) {
+        state.warehouse[bound] = Math.max(0, (state.warehouse[bound] || 0) - 1);
         m.timer = 0;
+        if ((state.warehouse[bound] || 0) <= 0) {
+          m.shortage = true;
+        }
       } else {
-        m.timer = def.spawnIntervalMs;
+        m.timer = spawnIntervalMs; // 下游堵塞时不扣除仓库库存
       }
     }
   }
+
+  return notifications;
 }
 
 /**
@@ -234,7 +422,7 @@ export function onMonthEnd(state: GameState): GameNotification[] {
 }
 
 /**
- * 推进一次后台主循环 Tick：更新生产模拟、月度计时与一分钟产能滑窗
+ * 推进一次后台主循环 Tick：更新电力、生产模拟、月度计时与一分钟产能滑窗
  */
 export function advanceGameTick(
   state: GameState,
@@ -243,10 +431,9 @@ export function advanceGameTick(
   nowMs: number = Date.now(),
 ): GameNotification[] {
   const dtMs = tickMs * speedMult;
-  stepSimulation(state, dtMs, nowMs);
+  const notifications: GameNotification[] = stepSimulation(state, dtMs, nowMs);
 
   state.monthProg += (tickMs / 1000) * speedMult;
-  const notifications: GameNotification[] = [];
   if (state.monthProg >= MONTH_SEC) {
     state.monthProg -= MONTH_SEC;
     notifications.push(...onMonthEnd(state));

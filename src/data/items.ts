@@ -4,16 +4,22 @@
 export type ItemType = "raw" | "product";
 
 /**
- * v0.3 全物品唯一标识
+ * v0.4 全物品唯一标识
  */
 export type ItemId =
   | "iron_ore"
   | "copper_ore"
+  | "coal"
   | "iron_ingot"
   | "copper_ingot"
   | "gear"
   | "copper_wire"
   | "precision_mech";
+
+/**
+ * 可绑定至【原料进口】的原料类型
+ */
+export type RawItemId = "iron_ore" | "copper_ore" | "coal";
 
 /**
  * 物品静态配置定义
@@ -25,11 +31,13 @@ export interface ItemDef {
   readonly type: ItemType;
   readonly price: number;
   readonly color: string;
+  /** 图标文字前景色（深色物品可指定浅色文字以保证对比度） */
+  readonly textColor?: string;
   readonly icon: string;
 }
 
 /**
- * 物品配置表（数值与视觉参数与 v0.3 保持一致）
+ * 物品配置表（外置参数）
  */
 export const ITEMS: Record<ItemId, ItemDef> = {
   iron_ore: {
@@ -37,7 +45,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "铁矿",
     short: "铁",
     type: "raw",
-    price: 2,
+    price: 5,
     color: "#94a3b8",
     icon: "🪨",
   },
@@ -46,16 +54,26 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "铜矿",
     short: "铜",
     type: "raw",
-    price: 3,
+    price: 6,
     color: "#fb923c",
     icon: "🟠",
+  },
+  coal: {
+    id: "coal",
+    name: "煤炭",
+    short: "煤",
+    type: "raw",
+    price: 7,
+    color: "#334155",
+    textColor: "#f8fafc",
+    icon: "⚫",
   },
   iron_ingot: {
     id: "iron_ingot",
     name: "铁锭",
     short: "锭",
     type: "product",
-    price: 8,
+    price: 40,
     color: "#e2e8f0",
     icon: "🔩",
   },
@@ -64,16 +82,16 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "铜锭",
     short: "铜锭",
     type: "product",
-    price: 10,
+    price: 45,
     color: "#f97316",
     icon: "🧱",
   },
   gear: {
     id: "gear",
-    name: "齿轮",
+    name: "铁齿轮",
     short: "齿",
     type: "product",
-    price: 22,
+    price: 90,
     color: "#38bdf8",
     icon: "⚙️",
   },
@@ -82,7 +100,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "铜线",
     short: "线",
     type: "product",
-    price: 26,
+    price: 95,
     color: "#facc15",
     icon: "➰",
   },
@@ -91,7 +109,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "精密机械",
     short: "精",
     type: "product",
-    price: 85,
+    price: 260,
     color: "#c084fc",
     icon: "🕰️",
   },
@@ -101,3 +119,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
  * 按展示顺序排列的物品列表
  */
 export const ITEM_LIST: readonly ItemDef[] = Object.values(ITEMS);
+
+/**
+ * 【原料进口】支持绑定的原料顺序列表
+ */
+export const RAW_INPUT_ITEMS: readonly RawItemId[] = ["iron_ore", "copper_ore", "coal"];

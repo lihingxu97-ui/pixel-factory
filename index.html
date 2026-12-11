@@ -1,15 +1,578 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pixel Factory</title>
+    <title>像素工坊：供应链物语 v0.3</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <main class="viewport">
-      <canvas id="game-canvas" width="320" height="180"></canvas>
+    <!-- 顶部 HUD -->
+    <header>
+      <div class="wrap">
+        <div class="hud-row">
+          <div class="hud-group">
+            <div class="brand">
+              <span style="font-size: 22px">🏭</span>
+              <div>
+                <h1>
+                  像素工坊：供应链物语
+                  <span style="font-size: 11px; color: var(--teal-light)">v0.3</span>
+                </h1>
+                <div class="brand-sub">16×10 多格建筑重构 · 仓库爆仓机制</div>
+              </div>
+            </div>
+
+            <div class="stat-pill">
+              <span style="font-size: 15px">💰</span>
+              <div>
+                <div class="stat-label">资金</div>
+                <div id="hud-gold" class="stat-val mono">300G</div>
+              </div>
+            </div>
+
+            <!-- 全局仓库容量进度条 -->
+            <div
+              id="hud-wh-pill"
+              class="stat-pill"
+              title="仓库满时成品出口亮红灯并堵塞产线，可去交易区卖货或建造中转仓库扩容"
+            >
+              <span style="font-size: 15px">📦</span>
+              <div>
+                <div
+                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
+                >
+                  <span style="font-weight: 700">仓库</span>
+                  <span
+                    id="hud-wh-text"
+                    class="mono"
+                    style="font-weight: 800; color: var(--teal-light)"
+                    >0 / 30</span
+                  >
+                </div>
+                <div class="bar-track" style="width: 110px">
+                  <div id="hud-wh-bar" class="bar-fill" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stat-pill">
+              <span style="font-size: 15px">📅</span>
+              <div>
+                <div
+                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
+                >
+                  <span id="hud-date" style="font-weight: 700">第1年 1月</span>
+                  <span id="hud-month-sec" class="mono" style="color: var(--text-muted)">40s</span>
+                </div>
+                <div class="bar-track" style="width: 86px">
+                  <div id="hud-month-bar" class="bar-fill" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-group">
+            <div id="status-badge" class="status-badge status-on mono">
+              <span
+                id="status-dot"
+                class="dot dot-pulse"
+                style="background: var(--teal-light)"
+              ></span>
+              <span id="status-text">⚡ 渲染中 (Canvas ON)</span>
+              <span style="opacity: 0.4">|</span>
+              <span id="hud-ipm" style="color: var(--amber-light)">0 件/分</span>
+            </div>
+
+            <button id="btn-pause" class="btn btn-amber" title="空格键 Space 快捷暂停/继续">
+              ⏸️ 暂停 (Space)
+            </button>
+            <button id="btn-speed" class="btn mono">⏩ 1x</button>
+            <button id="btn-reset" class="btn btn-rose">↺ 重置</button>
+          </div>
+        </div>
+
+        <!-- 爆仓紧急告警横幅 -->
+        <div
+          id="wh-full-banner"
+          class="hidden"
+          style="
+            margin-top: 6px;
+            background: rgba(136, 19, 55, 0.65);
+            border: 1px solid var(--rose);
+            border-radius: 6px;
+            padding: 5px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #fecdd3;
+          "
+        >
+          <span>
+            🚨
+            <b>仓库已满！</b
+            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或建造【中转仓库】扩容！
+          </span>
+          <button id="btn-goto-market" class="btn btn-sm btn-amber">立即去卖货</button>
+        </div>
+
+        <!-- 引导目标条 -->
+        <div class="milestone-bar">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span class="milestone-tag">当前目标</span>
+            <span id="milestone-text" style="color: #fde68a">
+              1. 观察左侧 2×1 电动熔炼炉运转，前往【交易区】卖掉铁锭赚取资金！
+            </span>
+          </div>
+          <span
+            id="milestone-step"
+            class="mono"
+            style="color: var(--amber-light); font-weight: 700; white-space: nowrap"
+          >
+            阶段 1/4
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 5大导航标签 -->
+    <nav>
+      <div class="wrap nav-inner">
+        <button id="tab-production" data-tab="production" class="nav-tab active">🏭 生产区</button>
+        <button id="tab-market" data-tab="market" class="nav-tab">📦 交易区</button>
+        <button id="tab-contracts" data-tab="contracts" class="nav-tab">📜 大宗与地产</button>
+        <button id="tab-research" data-tab="research" class="nav-tab">🔬 研究所</button>
+        <button id="tab-social" data-tab="social" class="nav-tab">💬 商会客厅</button>
+      </div>
+    </nav>
+
+    <!-- 主内容区 -->
+    <main class="wrap">
+      <!-- ==================== 1. 生产区 ==================== -->
+      <section id="view-production" class="prod-layout">
+        <!-- 左侧 4 大分类建筑目录 -->
+        <div style="display: flex; flex-direction: column; gap: 10px">
+          <div class="panel" style="padding: 10px">
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-bottom: 8px;
+              "
+            >
+              <span style="font-weight: 800; color: var(--amber-light); font-size: 13px">
+                🛠️ 建筑目录 (4大分类)
+              </span>
+              <button id="btn-rotate" class="btn btn-sm" title="按 R 键旋转方向">
+                旋转 (R):
+                <span id="hud-dir" class="mono" style="color: var(--amber-light); font-size: 13px"
+                  >→</span
+                >
+              </button>
+            </div>
+
+            <div class="cat-tabs">
+              <button id="cat-io" data-cat="io" class="cat-tab active">进出口</button>
+              <button id="cat-belt" data-cat="belt" class="cat-tab">传送带</button>
+              <button id="cat-prod" data-cat="prod" class="cat-tab">生产建筑</button>
+              <button id="cat-func" data-cat="func" class="cat-tab">功能建筑</button>
+            </div>
+
+            <div id="tool-list" class="tool-list"></div>
+
+            <div
+              style="
+                margin-top: 10px;
+                padding-top: 8px;
+                border-top: 1px solid var(--border);
+                display: flex;
+                gap: 6px;
+              "
+            >
+              <button id="btn-demolish" class="btn btn-sm" style="flex: 1">
+                🗑️ 拆除工具 (100%返还)
+              </button>
+              <button id="btn-clear" class="btn btn-sm btn-rose">清空</button>
+            </div>
+          </div>
+
+          <!-- 格子检查器 -->
+          <div class="panel" style="padding: 10px">
+            <div
+              style="
+                font-weight: 700;
+                color: var(--teal-light);
+                font-size: 12px;
+                margin-bottom: 5px;
+              "
+            >
+              🔍 格子检查器与操作指南
+            </div>
+            <div
+              id="tile-inspector"
+              style="font-size: 12px; color: var(--text-muted); min-height: 76px"
+            >
+              移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
+            </div>
+            <div
+              style="
+                margin-top: 8px;
+                padding-top: 6px;
+                border-top: 1px solid #262b40;
+                font-size: 11px;
+                color: var(--text-dim);
+                line-height: 1.6;
+              "
+            >
+              • <b style="color: var(--teal-light)">青色 IN</b> = 入口方位，<b
+                style="color: var(--amber-light)"
+                >琥珀 OUT</b
+              >
+              = 出口方位<br />
+              • <b style="color: var(--text-muted)">Space</b> 暂停规划 ·
+              <b style="color: var(--text-muted)">R 键</b> 旋转 ·
+              <b style="color: var(--text-muted)">右键</b> 整座拆除
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧 16x10 Canvas 工厂棋盘 -->
+        <div class="panel canvas-panel">
+          <div class="canvas-header">
+            <span>
+              工厂棋盘 <b class="mono" style="color: var(--text)">16 × 10</b>（每格 44px ·
+              纯网格无物理引擎）
+            </span>
+            <div style="display: flex; gap: 12px; font-size: 11px">
+              <span>
+                传送带速度:
+                <b id="quick-belt-spd" class="mono" style="color: var(--teal-light)">1.6s/格</b>
+              </span>
+              <span>
+                中转仓库:
+                <b id="quick-wh-cnt" class="mono" style="color: var(--amber-light)">0 座</b>
+              </span>
+            </div>
+          </div>
+          <div id="canvas-wrap">
+            <canvas id="factory-canvas" width="704" height="440"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. 交易区 ==================== -->
+      <section id="view-market" class="hidden">
+        <div class="panel" style="padding: 14px">
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 12px;
+            "
+          >
+            <div>
+              <h2 style="font-size: 15px; color: var(--amber-light)">📦 现货交易与库存清理</h2>
+              <p style="font-size: 12px; color: var(--text-muted)">
+                所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。
+              </p>
+            </div>
+            <button id="btn-sell-all" class="btn btn-amber">💰 一键清仓出售全部货物</button>
+          </div>
+
+          <div style="overflow-x: auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>物品</th>
+                  <th>类型</th>
+                  <th>当前库存</th>
+                  <th>市场单价</th>
+                  <th style="text-align: right">出售操作</th>
+                </tr>
+              </thead>
+              <tbody id="market-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. 大宗与地产 ==================== -->
+      <section
+        id="view-contracts"
+        class="hidden"
+        style="display: flex; flex-direction: column; gap: 12px"
+      >
+        <div class="panel" style="padding: 14px">
+          <h2 style="font-size: 15px; color: var(--teal-light); margin-bottom: 4px">
+            📜 月度大宗长期订单
+          </h2>
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
+            签约后每月末（40秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。
+          </p>
+          <div id="orders-grid" class="grid-3"></div>
+        </div>
+
+        <div class="panel" style="padding: 14px">
+          <h2 style="font-size: 15px; color: var(--amber-light); margin-bottom: 4px">
+            🗺️ 区域矿场地产买断
+          </h2>
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
+            一次性买断周边矿场，每月末免费向仓库输送一批矿石（若仓库已满则顺延/截断提示）。
+          </p>
+          <div id="plots-grid" class="grid-2"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. 研究所 ==================== -->
+      <section
+        id="view-research"
+        class="hidden"
+        style="display: flex; flex-direction: column; gap: 12px"
+      >
+        <div class="panel" style="padding: 14px">
+          <h2 style="font-size: 15px; color: var(--teal-light); margin-bottom: 4px">
+            🔬 工业技术研究所
+          </h2>
+          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
+            当前 v0.3 提供基础效率升级；完整 3 分支可视化科技树（自动化 / 能源 / 经营）将在 v0.5
+            上线。
+          </p>
+          <div id="tech-grid" class="grid-3"></div>
+        </div>
+
+        <div class="panel" style="padding: 14px; border-style: dashed; border-color: #4b5375">
+          <div style="font-weight: 800; color: var(--amber-light); margin-bottom: 6px">
+            🚧 v0.4 ~ v0.5 科技树路线图预告
+          </div>
+          <div class="grid-3" style="font-size: 12px; color: var(--text-muted)">
+            <div class="card">
+              <b>⚙️ 自动化分支</b>
+              <span>手动土炉 → 简易物流 → 电气熔炼 → 机械组装 → 精密制造</span>
+            </div>
+            <div class="card">
+              <b>⚡ 能源分支 (v0.4)</b>
+              <span>风力发电 (+15kW) → 火力发电 (+50kW 喂煤) → 电网蓄电池</span>
+            </div>
+            <div class="card">
+              <b>📦 经营与仓储分支</b>
+              <span>仓储扩容 → 大宗合约 → 地产收购 → 精益管理</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. 商会客厅 ==================== -->
+      <section id="view-social" class="hidden">
+        <div class="panel" style="padding: 16px">
+          <div class="social-layout">
+            <div class="portrait-box">
+              <div
+                style="
+                  width: 100%;
+                  display: flex;
+                  justify-content: space-between;
+                  align-items: flex-start;
+                "
+              >
+                <div>
+                  <span
+                    style="
+                      font-size: 10px;
+                      padding: 2px 6px;
+                      border-radius: 4px;
+                      background: rgba(20, 184, 166, 0.2);
+                      color: var(--teal-light);
+                      font-weight: 700;
+                    "
+                  >
+                    商会特派代表
+                  </span>
+                  <h2 style="font-size: 19px; font-weight: 900; margin-top: 4px">
+                    林溪
+                    <span style="font-size: 12px; color: var(--text-muted); font-weight: 400">
+                      Lin Xi
+                    </span>
+                  </h2>
+                </div>
+                <div style="text-align: right">
+                  <div
+                    id="npc-lv"
+                    style="font-size: 12px; font-weight: 800; color: var(--amber-light)"
+                  >
+                    好感度 Lv.1
+                  </div>
+                  <div class="bar-track" style="width: 100px; height: 7px">
+                    <div id="npc-bar" class="bar-fill" style="background: #fb7185; width: 0%"></div>
+                  </div>
+                  <div
+                    id="npc-pts"
+                    class="mono"
+                    style="font-size: 10px; color: var(--text-muted); margin-top: 2px"
+                  >
+                    0 / 30
+                  </div>
+                </div>
+              </div>
+
+              <!-- 高精度 SVG 矢量立绘（微笑/开心/惊讶 3种表情） -->
+              <div style="width: 220px; height: 235px">
+                <svg
+                  viewBox="0 0 240 260"
+                  style="
+                    width: 100%;
+                    height: 100%;
+                    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
+                  "
+                >
+                  <defs>
+                    <linearGradient id="bgAura" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22" />
+                      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.05" />
+                    </linearGradient>
+                    <linearGradient id="hairG" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#2c3558" />
+                      <stop offset="100%" stop-color="#15192b" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="120" cy="130" r="95" fill="url(#bgAura)" />
+                  <path
+                    d="M60 95 C52 152, 60 198, 75 215 L165 215 C180 198, 188 152, 180 95 C172 46, 68 46, 60 95 Z"
+                    fill="url(#hairG)"
+                  />
+                  <path
+                    d="M50 260 C54 204, 82 186, 120 186 C158 186, 186 204, 190 260 Z"
+                    fill="#f8fafc"
+                  />
+                  <path d="M74 192 L120 234 L166 192 L182 260 L58 260 Z" fill="#0f766e" />
+                  <path
+                    d="M110 198 L120 207 L130 198 L128 213 L120 208 L112 213 Z"
+                    fill="#f59e0b"
+                  />
+                  <rect x="108" y="162" width="24" height="28" rx="8" fill="#fde2c8" />
+                  <path
+                    d="M76 105 C76 68, 164 68, 164 105 C164 148, 146 172, 120 172 C94 172, 76 148, 76 105 Z"
+                    fill="#fde2c8"
+                  />
+                  <ellipse cx="93" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3" />
+                  <ellipse cx="147" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3" />
+
+                  <g id="expr-smile">
+                    <ellipse cx="99" cy="120" rx="6" ry="7" fill="#1e293b" />
+                    <circle cx="97" cy="117" r="2.2" fill="#fff" />
+                    <ellipse cx="141" cy="120" rx="6" ry="7" fill="#1e293b" />
+                    <circle cx="139" cy="117" r="2.2" fill="#fff" />
+                    <path
+                      d="M112 146 Q120 153 128 146"
+                      stroke="#b45309"
+                      stroke-width="2.5"
+                      fill="none"
+                      stroke-linecap="round"
+                    />
+                  </g>
+                  <g id="expr-happy" class="hidden">
+                    <path
+                      d="M92 121 Q99 113 106 121"
+                      stroke="#1e293b"
+                      stroke-width="3"
+                      fill="none"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M134 121 Q141 113 148 121"
+                      stroke="#1e293b"
+                      stroke-width="3"
+                      fill="none"
+                      stroke-linecap="round"
+                    />
+                    <path d="M109 144 Q120 158 131 144 Z" fill="#f43f5e" opacity="0.85" />
+                  </g>
+                  <g id="expr-surprised" class="hidden">
+                    <circle cx="99" cy="119" r="7.5" fill="#1e293b" />
+                    <circle cx="97" cy="116" r="2.5" fill="#fff" />
+                    <circle cx="141" cy="119" r="7.5" fill="#1e293b" />
+                    <circle cx="139" cy="116" r="2.5" fill="#fff" />
+                    <ellipse cx="120" cy="148" rx="5" ry="6" fill="#be123c" opacity="0.85" />
+                  </g>
+
+                  <g stroke="#f59e0b" stroke-width="2.2" fill="rgba(255,255,255,0.12)">
+                    <circle cx="99" cy="120" r="14" />
+                    <circle cx="141" cy="120" r="14" />
+                    <line x1="113" y1="120" x2="127" y2="120" />
+                  </g>
+                  <path
+                    d="M68 104 C72 60, 168 60, 172 104 C162 84, 150 82, 142 98 C134 78, 118 76, 108 98 C98 80, 82 82, 68 104 Z"
+                    fill="url(#hairG)"
+                  />
+                  <path d="M66 76 C75 44, 165 42, 176 74 C156 66, 86 66, 66 76 Z" fill="#0f766e" />
+                  <circle cx="120" cy="46" r="4.5" fill="#f59e0b" />
+                </svg>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <div class="dialogue-box">
+                <div>
+                  <div
+                    style="
+                      display: flex;
+                      justify-content: space-between;
+                      border-bottom: 1px solid var(--border);
+                      padding-bottom: 8px;
+                      margin-bottom: 10px;
+                    "
+                  >
+                    <span style="font-weight: 800; color: var(--amber-light); font-size: 14px"
+                      >💬 林溪</span
+                    >
+                    <span style="font-size: 11px; color: var(--teal-light)"
+                      >切到客厅时 Canvas 渲染已关闭</span
+                    >
+                  </div>
+                  <p
+                    id="npc-dialogue"
+                    style="font-size: 14px; line-height: 1.7; color: #f1f5f9"
+                  ></p>
+                </div>
+                <div style="text-align: right; font-size: 11px; color: var(--text-dim)">
+                  后台纯数据流水线仍在持续运转中...
+                </div>
+              </div>
+
+              <div class="card">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                  <button id="btn-npc-chat" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
+                  <button id="btn-gift-gear" data-gift="gear" class="btn btn-amber">
+                    ⚙️ 赠送 2×齿轮 (+15 好感)
+                  </button>
+                  <button id="btn-gift-mech" data-gift="precision_mech" class="btn btn-amber">
+                    🕰️ 赠送 1×精密机械 (+35 好感)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <div id="toast-wrap"></div>
+
+    <div id="modal-mask" class="hidden">
+      <div class="panel modal-box">
+        <h3 id="modal-title" style="font-size: 15px; color: var(--amber-light)">确认操作</h3>
+        <p id="modal-desc" style="font-size: 12px; color: var(--text-muted); line-height: 1.6"></p>
+        <div style="display: flex; justify-content: flex-end; gap: 8px">
+          <button id="modal-cancel" class="btn">取消</button>
+          <button id="modal-ok" class="btn btn-amber">确认</button>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="./main.js"></script>
   </body>
 </html>

@@ -1,0 +1,9 @@
+{
+  "install": "for cmd in bun node eslint prettier; do command -v \"$cmd\" >/dev/null || { echo \"Missing required tool: $cmd\" >&2; exit 1; }; done && bun run build",
+  "terminals": [
+    {
+      "name": "dev",
+      "command": "bun run dev"
+    }
+  ]
+}

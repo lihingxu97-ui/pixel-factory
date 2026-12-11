@@ -7,6 +7,7 @@ const result = await Bun.build({
   entrypoints: ["src/main.ts"],
   outdir: "dist",
   target: "browser",
+  publicPath: "./",
   minify: true,
   sourcemap: "linked",
 });

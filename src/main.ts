@@ -277,7 +277,6 @@ tilePopup.bindEvents({
     if (res.ok) {
       showToast("🔥 已投入 1 铁矿 + 1 煤炭，开始 3 秒冶炼！", "amber");
       updateHUD(state);
-      tilePopup.render(state);
       refreshOverlays();
     } else if (res.reason === "missing_both") {
       showToast("缺少铁矿与煤炭，请先在【简易集市】购买！", "rose");
@@ -292,7 +291,6 @@ tilePopup.bindEvents({
     if (res.ok) {
       showToast(`🔩 已取出 ${res.qty} × ${ITEMS[res.itemId].name} 存入全局仓库！`, "teal");
       updateHUD(state);
-      tilePopup.render(state);
       refreshOverlays();
     } else if (res.reason === "warehouse_full") {
       showToast("仓库已满，请先出售货物或在【工坊设施】扩容！", "rose");

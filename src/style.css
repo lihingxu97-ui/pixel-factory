@@ -535,7 +535,7 @@ th {
   pointer-events: none;
 }
 .toast {
-  pointer-events: auto;
+  pointer-events: none;
   padding: 9px 12px;
   border-radius: 6px;
   border: 2px solid;

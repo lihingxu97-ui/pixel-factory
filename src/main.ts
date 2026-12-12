@@ -1,22 +1,22 @@
-import { buildFacility, removeFacility } from "./core/facilities";
+import { buildFacility, removeFacility, upgradeFacility } from "./core/facilities";
 import { clearAllBuildings, getMasterAt, placeBuilding, removeBuildingAt } from "./core/grid";
+import { getCompletedTechCount, startResearch } from "./core/research";
 import {
   advanceGameTick,
   bindRawInputItem,
   collectManualFurnace,
   loadManualFurnace,
+  setRawInputFeedConfig,
 } from "./core/simulation";
 import { createStarterGameState } from "./core/state";
 import type { Direction, GridPos, SpeedMultiplier, TabId } from "./core/types";
 import {
   buyPlot,
-  buySimpleMarketItem,
-  buyTech,
+  buyRawMaterial,
   npcChatAction,
   npcGiftAction,
   sellAllItems,
   sellItem,
-  sellSimpleMarketItem,
   toggleContract,
 } from "./core/warehouse";
 import type { BuildingCategory, ToolId } from "./data/buildings";
@@ -30,6 +30,7 @@ import {
 } from "./data/config";
 import { FACILITIES } from "./data/facilities";
 import { ITEMS } from "./data/items";
+import { TECHS } from "./data/techs";
 import { createCanvasRenderController } from "./render/renderLoop";
 import { bindCanvasAndKeyboardInput } from "./ui/canvasInput";
 import { bindContractsEvents, renderContracts } from "./ui/contracts";
@@ -45,7 +46,7 @@ import {
   updateStatusBadge,
 } from "./ui/hud";
 import { bindMarketEvents, renderMarket } from "./ui/market";
-import { bindResearchEvents, renderResearch } from "./ui/research";
+import { bindResearchEvents, redrawTechTreeLines, renderResearch } from "./ui/research";
 import {
   bindSidebarEvents,
   renderCategoryTabs,
@@ -53,7 +54,6 @@ import {
   updateDirIndicator,
   updateInspector,
 } from "./ui/sidebar";
-import { createSimpleMarketController } from "./ui/simpleMarket";
 import { createSocialController } from "./ui/social";
 import { createTilePopupController } from "./ui/tilePopup";
 
@@ -65,19 +65,19 @@ if (!ctx) {
 canvas.width = GRID_W * TILE_SIZE;
 canvas.height = GRID_H * TILE_SIZE;
 
-// 核心状态与 UI 运行态
+// 核心状态与 UI 运行态（默认选中开局已解锁的手动土炉）
 let state = createStarterGameState();
 let activeTab: TabId = "production";
-let activeCat: BuildingCategory = "io";
-let selectedTool: ToolId = "conveyor";
+let activeCat: BuildingCategory = "prod";
+let selectedTool: ToolId = "manual_furnace";
 let currentDir: Direction = 1;
 let isPaused = false;
 let speedMult: SpeedMultiplier = 1;
 let hoverCell: GridPos | null = null;
+let lastCompletedTechCount = getCompletedTechCount(state);
 
 const modal = createModalController();
 const social = createSocialController();
-const simpleMarket = createSimpleMarketController();
 const tilePopup = createTilePopupController();
 
 const renderController = createCanvasRenderController(
@@ -97,14 +97,11 @@ function refreshActiveTab(): void {
   if (activeTab === "facilities") renderFacilities(state);
   else if (activeTab === "market") renderMarket(state);
   else if (activeTab === "contracts") renderContracts(state);
-  else if (activeTab === "research") renderResearch(state);
+  else if (activeTab === "research") renderResearch(state, isPaused);
   else if (activeTab === "social") social.renderSocial(state);
 }
 
 function refreshOverlays(): void {
-  if (simpleMarket.isOpen()) {
-    simpleMarket.render(state);
-  }
   if (tilePopup.getTarget()) {
     tilePopup.render(state);
   }
@@ -120,6 +117,9 @@ function switchTab(tab: TabId): void {
     renderController.stop();
     updateStatusBadge(isPaused, activeTab);
     refreshActiveTab();
+    if (tab === "research") {
+      requestAnimationFrame(() => redrawTechTreeLines(state));
+    }
   }
 }
 
@@ -127,6 +127,10 @@ function togglePause(): void {
   isPaused = !isPaused;
   updatePauseButton(isPaused);
   updateStatusBadge(isPaused, activeTab);
+  updateHUD(state, isPaused);
+  if (activeTab === "research") {
+    renderResearch(state, isPaused);
+  }
 }
 
 function toggleSpeed(): void {
@@ -142,12 +146,12 @@ function rotateDir(): void {
 function selectCategory(cat: BuildingCategory): void {
   activeCat = cat;
   renderCategoryTabs(activeCat);
-  renderToolList(activeCat, selectedTool);
+  renderToolList(state, activeCat, selectedTool);
 }
 
 function selectTool(tool: ToolId): void {
   selectedTool = tool;
-  renderToolList(activeCat, selectedTool);
+  renderToolList(state, activeCat, selectedTool);
 }
 
 function handleDemolish(x: number, y: number): void {
@@ -162,7 +166,7 @@ function handleDemolish(x: number, y: number): void {
     ) {
       tilePopup.close();
     }
-    updateHUD(state);
+    updateHUD(state, isPaused);
     updateInspector(state, x, y);
     refreshOverlays();
   }
@@ -186,8 +190,13 @@ function handlePlace(x: number, y: number, isDrag: boolean): void {
 
   const res = placeBuilding(state, selectedTool, x, y, currentDir);
   if (!res.placed) {
-    if (res.reason === "insufficient_gold" && !isDrag) {
-      showToast(`资金不足，需要 ${res.requiredGold}G`, "rose");
+    if (!isDrag) {
+      if (res.reason === "locked") {
+        const reqName = res.requiredTech ? TECHS[res.requiredTech].name : "前置科技";
+        showToast(`🔒 尚未解锁，请先研发【${reqName}】`, "rose");
+      } else if (res.reason === "insufficient_gold") {
+        showToast(`资金不足，需要 ${res.requiredGold}G`, "rose");
+      }
     }
     return;
   }
@@ -197,7 +206,7 @@ function handlePlace(x: number, y: number, isDrag: boolean): void {
     tilePopup.open(res.master.mx, res.master.my, state);
   }
 
-  updateHUD(state);
+  updateHUD(state, isPaused);
   updateInspector(state, x, y);
   refreshOverlays();
 }
@@ -206,7 +215,7 @@ function openClearModal(): void {
   modal.openModal("清空工厂画布", "确定要拆除网格上所有建筑并 100% 返还造价吗？", () => {
     clearAllBuildings(state);
     tilePopup.close();
-    updateHUD(state);
+    updateHUD(state, isPaused);
     refreshOverlays();
     if (hoverCell) {
       updateInspector(state, hoverCell.x, hoverCell.y);
@@ -215,27 +224,28 @@ function openClearModal(): void {
 }
 
 function openResetModal(): void {
-  modal.openModal("重置 v0.4 游戏", "确定要清空当前进度并重新开始吗？", () => {
+  modal.openModal("重置 v0.5 游戏", "确定要清空当前进度并重新开始吗？", () => {
     state = createStarterGameState();
+    lastCompletedTechCount = getCompletedTechCount(state);
+    activeCat = "prod";
+    selectedTool = "manual_furnace";
     isPaused = false;
     tilePopup.close();
-    simpleMarket.close();
     updatePauseButton(isPaused);
-    updateHUD(state);
+    updateHUD(state, isPaused);
     renderCategoryTabs(activeCat);
-    renderToolList(activeCat, selectedTool);
+    renderToolList(state, activeCat, selectedTool);
     refreshActiveTab();
     updateStatusBadge(isPaused, activeTab);
     social.resetDialogue();
   });
 }
 
-// 绑定全局 HUD、侧边栏、画布、设施面板、简易集市与子页面交互事件
+// 绑定全局 HUD、侧边栏、画布、设施面板、统一交易区、研究所与子页面交互事件
 bindHudEvents({
   onTogglePause: togglePause,
   onToggleSpeed: toggleSpeed,
   onOpenResetModal: openResetModal,
-  onOpenSimpleMarket: () => simpleMarket.open(state),
   onSwitchTab: switchTab,
 });
 
@@ -255,7 +265,8 @@ bindCanvasAndKeyboardInput(canvas, {
       updateInspector(state, pos.x, pos.y);
     }
   },
-  isDraggableTool: () => selectedTool === "conveyor" || selectedTool === "demolish",
+  isDraggableTool: () =>
+    selectedTool === "conveyor" || selectedTool === "fast_conveyor" || selectedTool === "demolish",
   onTogglePause: togglePause,
   onRotate: rotateDir,
 });
@@ -272,14 +283,25 @@ tilePopup.bindEvents({
       if (hoverCell) updateInspector(state, hoverCell.x, hoverCell.y);
     }
   },
+  onSetRawFeedMode: (mx, my, mode, targetAmount) => {
+    if (setRawInputFeedConfig(state, mx, my, mode, targetAmount)) {
+      if (mode === "infinite") {
+        showToast("♾️ 已切换为【无限投放】模式", "teal");
+      } else {
+        showToast(`🎯 已设置【定量投放】：${targetAmount ?? 10} 个`, "amber");
+      }
+      tilePopup.render(state);
+      if (hoverCell) updateInspector(state, hoverCell.x, hoverCell.y);
+    }
+  },
   onLoadFurnace: (mx, my) => {
     const res = loadManualFurnace(state, mx, my);
     if (res.ok) {
       showToast("🔥 已投入 1 铁矿 + 1 煤炭，开始 3 秒冶炼！", "amber");
-      updateHUD(state);
+      updateHUD(state, isPaused);
       refreshOverlays();
     } else if (res.reason === "missing_both") {
-      showToast("缺少铁矿与煤炭，请先在【简易集市】购买！", "rose");
+      showToast("缺少铁矿与煤炭，请先在【交易区】采购！", "rose");
     } else if (res.reason === "missing_iron") {
       showToast("铁矿不足（需要 1 铁矿）", "rose");
     } else if (res.reason === "missing_coal") {
@@ -290,37 +312,10 @@ tilePopup.bindEvents({
     const res = collectManualFurnace(state, mx, my, Date.now());
     if (res.ok) {
       showToast(`🔩 已取出 ${res.qty} × ${ITEMS[res.itemId].name} 存入全局仓库！`, "teal");
-      updateHUD(state);
+      updateHUD(state, isPaused);
       refreshOverlays();
     } else if (res.reason === "warehouse_full") {
       showToast("仓库已满，请先出售货物或在【工坊设施】扩容！", "rose");
-    }
-  },
-});
-
-simpleMarket.bindEvents({
-  onBuy: (itemId, qty) => {
-    const res = buySimpleMarketItem(state, itemId, qty);
-    if (res.ok) {
-      showToast(`🏪 购入 ${res.qty} × ${ITEMS[itemId].name}（-${res.cost}G）`, "teal");
-      updateHUD(state);
-      simpleMarket.render(state);
-      refreshActiveTab();
-      if (tilePopup.getTarget()) tilePopup.render(state);
-    } else if (res.reason === "warehouse_full") {
-      showToast("全局仓库已满，无法继续买入！", "rose");
-    } else if (res.reason === "insufficient_gold") {
-      showToast("资金不足，无法买入！", "rose");
-    }
-  },
-  onSell: (itemId, qty) => {
-    const res = sellSimpleMarketItem(state, itemId, qty);
-    if (res.qty > 0) {
-      showToast(`💰 卖出 ${res.qty} × ${ITEMS[itemId].name}（+${res.earn}G）`, "amber");
-      updateHUD(state);
-      simpleMarket.render(state);
-      refreshActiveTab();
-      if (tilePopup.getTarget()) tilePopup.render(state);
     }
   },
 });
@@ -331,18 +326,36 @@ bindFacilitiesEvents({
     if (res.ok) {
       const def = FACILITIES[facilityId];
       showToast(`🏗️ 已建造【${def.name}】（-${def.cost}G）`, "teal");
-      updateHUD(state);
+      updateHUD(state, isPaused);
       renderFacilities(state);
       refreshOverlays();
+    } else if (res.reason === "locked") {
+      const reqName = res.requiredTech ? TECHS[res.requiredTech].name : "前置科技";
+      showToast(`🔒 尚未解锁，请先研发【${reqName}】`, "rose");
     } else if (res.reason === "insufficient_gold") {
       showToast(`资金不足，需要 ${res.requiredGold}G`, "rose");
+    }
+  },
+  onUpgrade: (zone, slotIndex) => {
+    const res = upgradeFacility(state, zone, slotIndex);
+    if (res.ok) {
+      const def = FACILITIES[res.facilityId];
+      showToast(`⬆️ 已升级为【${def.name}】（-${res.cost}G）`, "amber");
+      updateHUD(state, isPaused);
+      renderFacilities(state);
+      refreshOverlays();
+    } else if (res.reason === "locked") {
+      const reqName = res.requiredTech ? TECHS[res.requiredTech].name : "仓储扩容";
+      showToast(`🔒 需先研发【${reqName}】方可升级`, "rose");
+    } else if (res.reason === "insufficient_gold") {
+      showToast(`资金不足，升级需要 ${res.requiredGold}G`, "rose");
     }
   },
   onRemove: (zone, slotIndex) => {
     const res = removeFacility(state, zone, slotIndex);
     if (res.removed) {
       showToast(`♻️ 已拆除工坊设施，返还 ${res.refund}G`, "amber");
-      updateHUD(state);
+      updateHUD(state, isPaused);
       renderFacilities(state);
       refreshOverlays();
     }
@@ -350,9 +363,25 @@ bindFacilitiesEvents({
 });
 
 bindMarketEvents({
+  onBuyRaw: (itemId, count) => {
+    const res = buyRawMaterial(state, itemId, count);
+    if (res.ok) {
+      showToast(`🛒 购入 ${res.qty} × ${ITEMS[itemId].name}（-${res.cost}G）`, "teal");
+      updateHUD(state, isPaused);
+      renderMarket(state);
+      refreshOverlays();
+    } else if (res.reason === "locked") {
+      const reqName = res.requiredTech ? TECHS[res.requiredTech].name : "机械组装";
+      showToast(`🔒 尚未解锁采购，请先研发【${reqName}】`, "rose");
+    } else if (res.reason === "warehouse_full") {
+      showToast("全局仓库已满，无法继续购入！", "rose");
+    } else if (res.reason === "insufficient_gold") {
+      showToast("资金不足，无法购入！", "rose");
+    }
+  },
   onSellItem: (itemId, count) => {
     if (sellItem(state, itemId, count) > 0) {
-      updateHUD(state);
+      updateHUD(state, isPaused);
       renderMarket(state);
       refreshOverlays();
     }
@@ -361,7 +390,7 @@ bindMarketEvents({
     const { earn } = sellAllItems(state);
     if (earn > 0) {
       showToast(`💰 一键清仓成功！获得 ${earn}G，仓库空间已释放`, "amber");
-      updateHUD(state);
+      updateHUD(state, isPaused);
       renderMarket(state);
       refreshOverlays();
     } else {
@@ -380,36 +409,58 @@ bindContractsEvents({
     const note = buyPlot(state, id);
     if (note) {
       showToast(note.message, note.level);
-      updateHUD(state);
+      updateHUD(state, isPaused);
       renderContracts(state);
     }
   },
+  onGotoResearch: () => switchTab("research"),
 });
 
 bindResearchEvents({
-  onBuyTech: (id) => {
-    const note = buyTech(state, id);
-    if (note) {
-      showToast(note.message, note.level);
-      updateHUD(state);
-      renderResearch(state);
+  onStartResearch: (id) => {
+    const res = startResearch(state, id);
+    if (res.ok) {
+      showToast(`🔬 已启动研发【${res.tech.name}】（耗时 ${res.tech.durationSec} 秒）`, "amber");
+      updateHUD(state, isPaused);
+      renderResearch(state, isPaused);
+      refreshOverlays();
+    } else if (res.reason === "already_researching") {
+      showToast("研究所同时仅限研发 1 项，请等待当前研发完成！", "rose");
+    } else if (res.reason === "missing_prereq") {
+      showToast("前置科技尚未完成！", "rose");
+    } else if (res.reason === "insufficient_gold") {
+      showToast(`资金不足，需要 ${res.requiredGold}G`, "rose");
+    } else if (res.reason === "insufficient_items") {
+      const name = res.missingItemId ? ITEMS[res.missingItemId].name : "所需物资";
+      showToast(`仓库中【${name}】数量不足！`, "rose");
     }
   },
 });
 
 social.bindEvents({
   onChat: () => {
-    const line = npcChatAction(state);
-    social.say(line.text, line.expr);
+    const res = npcChatAction(state);
+    if (!res.ok) {
+      showToast("☕ 本月日常闲聊次数已用完，请等待跨月后刷新", "amber");
+      social.renderSocial(state);
+      return;
+    }
+    social.say(res.line.text, res.line.expr);
     social.renderSocial(state);
   },
   onGift: (itemId) => {
     const res = npcGiftAction(state, itemId);
     if (!res.gifted) return;
     social.say(res.replyText, "happy");
-    updateHUD(state);
+    updateHUD(state, isPaused);
     social.renderSocial(state);
   },
+});
+
+window.addEventListener("resize", () => {
+  if (activeTab === "research") {
+    redrawTechTreeLines(state);
+  }
 });
 
 // 100ms 后台主循环（与 Canvas 渲染完全独立）
@@ -421,9 +472,18 @@ setInterval(() => {
     showToast(note.message, note.level);
   }
 
+  const completedTechCount = getCompletedTechCount(state);
+  if (completedTechCount !== lastCompletedTechCount) {
+    lastCompletedTechCount = completedTechCount;
+    renderToolList(state, activeCat, selectedTool);
+    updateHUD(state, isPaused);
+    refreshActiveTab();
+    refreshOverlays();
+  }
+
   uiTick += 1;
   if (uiTick % HUD_TICK_MODULO === 0) {
-    updateHUD(state);
+    updateHUD(state, isPaused);
     refreshOverlays();
   }
   if (uiTick % TAB_TICK_MODULO === 0) refreshActiveTab();
@@ -431,10 +491,10 @@ setInterval(() => {
 
 // 初始化界面并启动生产区渲染循环
 renderCategoryTabs(activeCat);
-renderToolList(activeCat, selectedTool);
+renderToolList(state, activeCat, selectedTool);
 updateDirIndicator(currentDir);
 updatePauseButton(isPaused);
 updateSpeedButton(speedMult);
-updateHUD(state);
+updateHUD(state, isPaused);
 updateStatusBadge(isPaused, activeTab);
 renderController.start();

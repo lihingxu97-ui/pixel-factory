@@ -1,10 +1,12 @@
+import type { TechId } from "./techs";
+
 /**
  * 物品分类：原料或成品
  */
 export type ItemType = "raw" | "product";
 
 /**
- * v0.4 全物品唯一标识
+ * v0.5 全物品唯一标识
  */
 export type ItemId =
   | "iron_ore"
@@ -124,3 +126,12 @@ export const ITEM_LIST: readonly ItemDef[] = Object.values(ITEMS);
  * 【原料进口】支持绑定的原料顺序列表
  */
 export const RAW_INPUT_ITEMS: readonly RawItemId[] = ["iron_ore", "copper_ore", "coal"];
+
+/**
+ * 【原料进口】绑定各原料所需前置科技
+ */
+export const RAW_INPUT_REQUIRED_TECH: Record<RawItemId, TechId> = {
+  iron_ore: "simple_logistics",
+  coal: "simple_logistics",
+  copper_ore: "mechanical_assembly",
+};

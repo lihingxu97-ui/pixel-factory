@@ -2,7 +2,8 @@ import type { BuildingId } from "../data/buildings";
 import type { DirectionIndex } from "../data/config";
 import type { FacilityId } from "../data/facilities";
 import type { ItemId, RawItemId } from "../data/items";
-import type { ContractId, PlotId, TechId } from "../data/market";
+import type { ContractId, PlotId } from "../data/market";
+import type { TechId } from "../data/techs";
 
 /**
  * 网格方向索引（0: 上, 1: 右, 2: 下, 3: 左）
@@ -89,6 +90,11 @@ export interface ManualFurnaceState {
 }
 
 /**
+ * 原料进口投放模式：无限投放或定量投放
+ */
+export type RawFeedMode = "infinite" | "limited";
+
+/**
  * 多格建筑主格数据实体
  */
 export interface MasterCell {
@@ -109,6 +115,12 @@ export interface MasterCell {
   boundItem?: RawItemId | null;
   /** 原料进口是否因未绑定或库存为 0 暂停输出 */
   shortage?: boolean;
+  /** 原料进口投放模式（无限 / 定量） */
+  feedMode?: RawFeedMode;
+  /** 定量模式剩余可投放数量 */
+  feedRemaining?: number;
+  /** 定量模式设定的目标总数 */
+  feedTarget?: number;
   /** 十字交叉带双通道独立传输状态 */
   cross?: CrossConveyorChannels;
   /** 手动土炉状态 */
@@ -173,6 +185,15 @@ export interface PowerState {
 }
 
 /**
+ * 当前正在研发中的单线科技任务状态
+ */
+export interface ActiveResearchState {
+  readonly techId: TechId;
+  elapsedMs: number;
+  readonly durationMs: number;
+}
+
+/**
  * 月度大宗订单运行时状态
  */
 export interface ContractState {
@@ -196,6 +217,8 @@ export interface GameStats {
 export interface NpcState {
   affection: number;
   chatIdx: number;
+  /** 本月是否已完成过日常闲聊（每月限 1 次，跨月自动刷新） */
+  chattedThisMonth: boolean;
 }
 
 /**
@@ -212,6 +235,7 @@ export interface GameState {
   facilities: FacilitiesState;
   power: PowerState;
   techs: Partial<Record<TechId, boolean>>;
+  activeResearch: ActiveResearchState | null;
   plots: Partial<Record<PlotId, boolean>>;
   contracts: Partial<Record<ContractId, ContractState>>;
   npc: NpcState;

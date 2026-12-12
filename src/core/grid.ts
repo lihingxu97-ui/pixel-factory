@@ -1,7 +1,9 @@
 import { BUILDINGS, type BuildingId } from "../data/buildings";
 import { DIRS, GRID_H, GRID_W } from "../data/config";
 import type { RawItemId } from "../data/items";
+import type { TechId } from "../data/techs";
 import { recomputePowerSnapshot } from "./power";
+import { isBuildingUnlocked } from "./research";
 import type {
   BuildingPorts,
   Direction,
@@ -44,7 +46,7 @@ export function getPorts(type: BuildingId, dir: Direction, mx: number, my: numbe
     outputs.push({ x: mx, y: my, dir, tx: mx + d.dx, ty: my + d.dy });
   } else if (type === "output") {
     inputs.push({ x: mx, y: my, dir: -1 }); // 四面可进
-  } else if (type === "conveyor" || type === "splitter") {
+  } else if (type === "conveyor" || type === "fast_conveyor" || type === "splitter") {
     inputs.push({ x: mx, y: my, dir: -1 });
     outputs.push({ x: mx, y: my, dir, tx: mx + d.dx, ty: my + d.dy });
   } else if (type === "cross_conveyor") {
@@ -158,6 +160,9 @@ export function placeBuildingRaw(
   if (type === "raw_input") {
     master.boundItem = boundItem ?? null;
     master.shortage = master.boundItem === null;
+    master.feedMode = "infinite";
+    master.feedRemaining = 0;
+    master.feedTarget = 10;
   } else if (type === "cross_conveyor") {
     master.cross = {
       horizontal: { item: null, dir: null, timer: 0 },
@@ -183,11 +188,12 @@ export function placeBuildingRaw(
 
 export type PlaceBuildingResult =
   | { readonly placed: true; readonly master: MasterCell }
+  | { readonly placed: false; readonly reason: "locked"; readonly requiredTech?: TechId }
   | { readonly placed: false; readonly reason: "occupied_or_out_of_bounds" }
   | { readonly placed: false; readonly reason: "insufficient_gold"; readonly requiredGold: number };
 
 /**
- * 执行玩家建造：校验空位、扣除资金、写入主从格并更新统计与电力快照
+ * 执行玩家建造：校验科技解锁、空位与资金，写入主从格并更新统计与电力快照
  */
 export function placeBuilding(
   state: GameState,
@@ -197,6 +203,9 @@ export function placeBuilding(
   dir: Direction,
 ): PlaceBuildingResult {
   const building = BUILDINGS[type];
+  if (!isBuildingUnlocked(state, type)) {
+    return { placed: false, reason: "locked", requiredTech: building.requiredTech };
+  }
   if (!canPlace(state.grid, type, mx, my, dir)) {
     return { placed: false, reason: "occupied_or_out_of_bounds" };
   }

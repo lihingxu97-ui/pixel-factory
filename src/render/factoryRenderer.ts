@@ -198,7 +198,7 @@ export function drawFactory(
   view: RenderViewState,
 ): void {
   const { state, isPaused } = view;
-  const beltMs = getBeltMs(state);
+  const baseBeltMs = getBeltMs("conveyor");
   ctx.clearRect(0, 0, width, height);
 
   // 棋盘底格
@@ -210,6 +210,7 @@ export function drawFactory(
   }
 
   const flow = isPaused ? 0 : (ts / 120) % 12;
+  const fastFlow = isPaused ? 0 : (ts / 60) % 12;
 
   // 第一遍：绘制所有建筑主体
   for (let y = 0; y < GRID_H; y += 1) {
@@ -232,8 +233,21 @@ export function drawFactory(
         const off = (flow - 6) * 0.9;
         drawArrow(ctx, cx + d.dx * off, cy + d.dy * off, m.dir, 16, "#64748b");
         if (m.item) drawItemIcon(ctx, cx, cy, m.item);
+      } else if (m.type === "fast_conveyor") {
+        // 高速传送带：青色导轨边框 + 双倍速双箭头
+        ctx.fillStyle = "#0f2e3a";
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = "#14b8a6";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        const d = DIRS[m.dir];
+        const offA = (fastFlow - 6) * 1.1;
+        const offB = (((fastFlow + 6) % 12) - 6) * 1.1;
+        drawArrow(ctx, cx + d.dx * offA, cy + d.dy * offA, m.dir, 13, "#2dd4bf");
+        drawArrow(ctx, cx + d.dx * offB, cy + d.dy * offB, m.dir, 13, "#fbbf24");
+        if (m.item) drawItemIcon(ctx, cx, cy, m.item);
       } else if (m.type === "cross_conveyor") {
-        drawCrossConveyor(ctx, m, px, py, beltMs, flow);
+        drawCrossConveyor(ctx, m, px, py, baseBeltMs, flow);
       } else if (m.type === "splitter") {
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
@@ -244,28 +258,35 @@ export function drawFactory(
         if (m.item) drawItemIcon(ctx, cx, cy, m.item);
       } else if (m.type === "raw_input") {
         const bound = m.boundItem ?? null;
-        const isOutOfStock = !!bound && ((state.warehouse[bound] || 0) <= 0 || !!m.shortage);
+        const isLimited = m.feedMode === "limited";
+        const quotaDone = isLimited && (m.feedRemaining ?? 0) <= 0;
+        const isOutOfStock =
+          !!bound && !quotaDone && ((state.warehouse[bound] || 0) <= 0 || !!m.shortage);
         const blink = Math.floor(ts / 350) % 2 === 0;
 
-        ctx.fillStyle = isOutOfStock
-          ? blink
-            ? "#5f1325"
-            : "#3b0d19"
-          : bound === "copper_ore"
-            ? "#431407"
-            : bound === "coal"
-              ? "#1e293b"
-              : "#172554";
-        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
-        ctx.strokeStyle = isOutOfStock
-          ? "#f43f5e"
-          : !bound
-            ? "#f59e0b"
+        ctx.fillStyle = quotaDone
+          ? "#1e293b"
+          : isOutOfStock
+            ? blink
+              ? "#5f1325"
+              : "#3b0d19"
             : bound === "copper_ore"
-              ? "#fb923c"
+              ? "#431407"
               : bound === "coal"
-                ? "#94a3b8"
-                : "#38bdf8";
+                ? "#1e293b"
+                : "#172554";
+        ctx.fillRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
+        ctx.strokeStyle = quotaDone
+          ? "#10b981"
+          : isOutOfStock
+            ? "#f43f5e"
+            : !bound
+              ? "#f59e0b"
+              : bound === "copper_ore"
+                ? "#fb923c"
+                : bound === "coal"
+                  ? "#94a3b8"
+                  : "#38bdf8";
         ctx.lineWidth = 2;
         ctx.strokeRect(px + pad, py + pad, pw - pad * 2, ph - pad * 2);
 
@@ -279,7 +300,7 @@ export function drawFactory(
           ctx.fillText("?", cx, cy - 4);
         }
 
-        // 未绑定或库存为 0 时绘制醒目缺料标识
+        // 未绑定 / 定量完成 / 缺料 / 定量剩余数量角标
         if (!bound) {
           ctx.fillStyle = "#b45309";
           ctx.fillRect(px + 6, py + ph - 14, pw - 12, 10);
@@ -288,6 +309,14 @@ export function drawFactory(
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("未绑", cx, py + ph - 9);
+        } else if (quotaDone) {
+          ctx.fillStyle = "#065f46";
+          ctx.fillRect(px + 5, py + ph - 14, pw - 10, 10);
+          ctx.fillStyle = "#a7f3d0";
+          ctx.font = "bold 9px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("完成", cx, py + ph - 9);
         } else if (isOutOfStock) {
           ctx.fillStyle = "#e11d48";
           ctx.fillRect(px + 5, py + ph - 14, pw - 10, 10);
@@ -296,6 +325,14 @@ export function drawFactory(
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText("缺料", cx, py + ph - 9);
+        } else if (isLimited) {
+          ctx.fillStyle = "#0f766e";
+          ctx.fillRect(px + 5, py + ph - 14, pw - 10, 10);
+          ctx.fillStyle = "#ccfbf1";
+          ctx.font = "bold 9px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`剩${m.feedRemaining ?? 0}`, cx, py + ph - 9);
         }
 
         drawPortMarkers(ctx, m.type, m.dir, m.mx, m.my);

@@ -1,7 +1,26 @@
 import { BUILDINGS } from "../data/buildings";
 import { GRID_H, GRID_W } from "../data/config";
 import { FACILITIES } from "../data/facilities";
+import { COAL_GEN_OPT_FUEL_INTERVAL_MS, COAL_GEN_OPT_POWER_KW } from "../data/techs";
 import type { GameState, PowerState } from "./types";
+
+/**
+ * 获取当前科技状态下单个火力发电机的发电功率（含热能优化 +65kW）
+ */
+export function getCoalGeneratorPowerKw(state: GameState): number {
+  return state.techs.thermal_optimization
+    ? COAL_GEN_OPT_POWER_KW
+    : (FACILITIES.coal_generator.powerGenKw ?? 50);
+}
+
+/**
+ * 获取当前科技状态下单个火力发电机的耗煤间隔毫秒数（含热能优化 10s/煤）
+ */
+export function getCoalGeneratorFuelIntervalMs(state: GameState): number {
+  return state.techs.thermal_optimization
+    ? COAL_GEN_OPT_FUEL_INTERVAL_MS
+    : (FACILITIES.coal_generator.fuelIntervalMs ?? 5000);
+}
 
 /**
  * 创建初始空白全局电力状态
@@ -56,19 +75,21 @@ function getCurrentGeneratorKw(state: GameState): number {
     if (!slot) continue;
     const def = FACILITIES[slot.facilityId];
     if (!def.powerGenKw) continue;
+    const kw =
+      slot.facilityId === "coal_generator" ? getCoalGeneratorPowerKw(state) : def.powerGenKw;
     if (def.fuelItem) {
       if (slot.isFueled) {
-        gen += def.powerGenKw;
+        gen += kw;
       }
     } else {
-      gen += def.powerGenKw;
+      gen += kw;
     }
   }
   return gen;
 }
 
 /**
- * 立即重算全局电力快照（不消耗燃料、不推进充放电，供建造/拆除或暂停时同步 HUD）
+ * 立即重算全局电力快照（不消耗燃料、不推进充放电，供建造/拆除/科技完成或暂停时同步 HUD）
  */
 export function recomputePowerSnapshot(state: GameState): PowerState {
   const demandKw = getTotalPowerDemandKw(state);
@@ -111,7 +132,7 @@ export function stepPower(state: GameState, dtMs: number): PowerState {
   const batteryCapKws = getTotalBatteryCapKws(state);
   let batteryStoredKws = Math.min(state.power.batteryStoredKws, batteryCapKws);
 
-  // 1. 统计各能源槽位发电量并处理火力发电机自动耗煤逻辑
+  // 1. 统计各能源槽位发电量并处理火力发电机自动耗煤逻辑（含热能优化动态参数）
   let genKw = 0;
   for (const slot of state.facilities.energy) {
     if (!slot) continue;
@@ -120,7 +141,12 @@ export function stepPower(state: GameState, dtMs: number): PowerState {
 
     if (def.fuelItem && def.fuelIntervalMs) {
       const fuelId = def.fuelItem;
-      const interval = def.fuelIntervalMs;
+      const interval =
+        slot.facilityId === "coal_generator"
+          ? getCoalGeneratorFuelIntervalMs(state)
+          : def.fuelIntervalMs;
+      const powerKw =
+        slot.facilityId === "coal_generator" ? getCoalGeneratorPowerKw(state) : def.powerGenKw;
 
       if (!slot.isFueled) {
         if ((state.warehouse[fuelId] || 0) >= 1) {
@@ -135,7 +161,7 @@ export function stepPower(state: GameState, dtMs: number): PowerState {
       }
 
       if (slot.isFueled) {
-        genKw += def.powerGenKw;
+        genKw += powerKw;
         slot.fuelTimerMs += dtMs;
         while (slot.fuelTimerMs >= interval) {
           if ((state.warehouse[fuelId] || 0) >= 1) {

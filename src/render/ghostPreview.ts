@@ -1,11 +1,12 @@
 import { canPlace, getFootprint, getMasterAt } from "../core/grid";
+import { isBuildingUnlocked } from "../core/research";
 import { BUILDINGS } from "../data/buildings";
 import { TILE_SIZE } from "../data/config";
 import { drawPortMarkers } from "./primitives";
 import type { RenderViewState } from "./types";
 
 /**
- * 绘制悬停幽灵预览（建造可放/不可放高亮框 + 端口箭头，或拆除整座建筑红框）
+ * 绘制悬停幽灵预览（建造可放/未解锁/不可放高亮框 + 端口箭头，或拆除整座建筑红框）
  */
 export function drawGhostPreview(ctx: CanvasRenderingContext2D, view: RenderViewState): void {
   const { hoverCell, selectedTool, currentDir, state } = view;
@@ -30,7 +31,9 @@ export function drawGhostPreview(ctx: CanvasRenderingContext2D, view: RenderView
   if (!building) return;
 
   const { w, h } = getFootprint(selectedTool, currentDir);
-  const ok = canPlace(state.grid, selectedTool, x, y, currentDir) && state.gold >= building.cost;
+  const unlocked = isBuildingUnlocked(state, selectedTool);
+  const ok =
+    unlocked && canPlace(state.grid, selectedTool, x, y, currentDir) && state.gold >= building.cost;
   ctx.fillStyle = ok ? "rgba(16, 185, 129, 0.28)" : "rgba(244, 63, 94, 0.32)";
   ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, w * TILE_SIZE, h * TILE_SIZE);
   ctx.strokeStyle = ok ? "#10b981" : "#f43f5e";

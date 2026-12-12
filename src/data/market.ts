@@ -1,4 +1,5 @@
 import type { ItemId, RawItemId } from "./items";
+import type { TechId } from "./techs";
 
 /**
  * 月度大宗订单 ID
@@ -11,40 +12,22 @@ export type ContractId = "c_iron" | "c_gear" | "c_mech";
 export type PlotId = "iron_mine" | "copper_mine";
 
 /**
- * 研究所科技 ID
+ * 交易区原料买入条目配置
  */
-export type TechId = "fast_belt" | "price_up" | "base_cap";
-
-/**
- * 简易集市买入条目配置
- */
-export interface SimpleMarketBuyDef {
+export interface MarketRawBuyDef {
   readonly itemId: RawItemId;
   readonly buyPrice: number;
+  /** 解锁购买所需前置科技（缺省表示开局可直接购买） */
+  readonly requiredTech?: TechId;
 }
 
 /**
- * 简易集市卖出条目配置
+ * 主交易区可购买原料列表
  */
-export interface SimpleMarketSellDef {
-  readonly itemId: Extract<ItemId, "iron_ingot" | "gear">;
-  readonly sellPrice: number;
-}
-
-/**
- * 简易集市可买入原料表
- */
-export const SIMPLE_MARKET_BUY: readonly SimpleMarketBuyDef[] = [
+export const MARKET_RAW_BUY: readonly MarketRawBuyDef[] = [
   { itemId: "iron_ore", buyPrice: 10 },
   { itemId: "coal", buyPrice: 15 },
-];
-
-/**
- * 简易集市可卖出成品表
- */
-export const SIMPLE_MARKET_SELL: readonly SimpleMarketSellDef[] = [
-  { itemId: "iron_ingot", sellPrice: 40 },
-  { itemId: "gear", sellPrice: 90 },
+  { itemId: "copper_ore", buyPrice: 12, requiredTech: "mechanical_assembly" },
 ];
 
 /**
@@ -70,17 +53,6 @@ export interface PlotDef {
   readonly icon: string;
   readonly item: ItemId;
   readonly qty: number;
-  readonly desc: string;
-}
-
-/**
- * 研究所科技配置
- */
-export interface TechDef {
-  readonly id: TechId;
-  readonly name: string;
-  readonly cost: number;
-  readonly icon: string;
   readonly desc: string;
 }
 
@@ -130,32 +102,5 @@ export const PLOTS: readonly PlotDef[] = [
     item: "copper_ore",
     qty: 12,
     desc: "一次性买断：每月末免费向仓库输送 12 个铜矿（爆仓时截断）。",
-  },
-];
-
-/**
- * 工业技术研究所升级项
- */
-export const TECHS: readonly TechDef[] = [
-  {
-    id: "fast_belt",
-    name: "传送带润滑",
-    cost: 140,
-    icon: "⚡",
-    desc: "简易传送带速度提升 30%（1.6s → 1.12s/格）。",
-  },
-  {
-    id: "price_up",
-    name: "品牌溢价",
-    cost: 220,
-    icon: "💎",
-    desc: "所有物品市场售价永久 +20%。",
-  },
-  {
-    id: "base_cap",
-    name: "立体货架",
-    cost: 160,
-    icon: "📦",
-    desc: "基础全局仓库容量上限永久 +30。",
   },
 ];

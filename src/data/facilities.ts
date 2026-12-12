@@ -1,4 +1,5 @@
 import type { ItemId } from "./items";
+import type { TechId } from "./techs";
 
 /**
  * 工坊设施功能分区（仓储区 / 能源区）
@@ -8,7 +9,7 @@ export type FacilityZone = "storage" | "energy";
 /**
  * 仓储区设施 ID
  */
-export type StorageFacilityId = "basic_warehouse";
+export type StorageFacilityId = "basic_warehouse" | "transit_warehouse";
 
 /**
  * 能源区设施 ID
@@ -30,6 +31,12 @@ export interface FacilityDef {
   readonly cost: number;
   readonly icon: string;
   readonly desc: string;
+  /** 解锁所需科技（缺省表示开局默认解锁） */
+  readonly requiredTech?: TechId;
+  /** 可升级为的目标设施 ID */
+  readonly upgradeTo?: FacilityId;
+  /** 升级所需的差价金币 */
+  readonly upgradeCost?: number;
   /** 全局仓库容量加成 */
   readonly warehouseCapBonus?: number;
   /** 额定发电功率（kW） */
@@ -68,7 +75,19 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
     cost: 100,
     icon: "📦",
     desc: "全局仓库容量上限 +30",
+    upgradeTo: "transit_warehouse",
+    upgradeCost: 80,
     warehouseCapBonus: 30,
+  },
+  transit_warehouse: {
+    id: "transit_warehouse",
+    zone: "storage",
+    name: "中转仓库",
+    cost: 180,
+    icon: "🏢",
+    desc: "全局仓库容量上限 +50（可新建或由基础仓库付费 80G 升级）",
+    requiredTech: "storage_expansion",
+    warehouseCapBonus: 50,
   },
   wind_turbine: {
     id: "wind_turbine",
@@ -77,6 +96,7 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
     cost: 120,
     icon: "🌬️",
     desc: "清洁能源，零耗材稳定发电 +15kW",
+    requiredTech: "wind_power",
     powerGenKw: 15,
   },
   coal_generator: {
@@ -86,6 +106,7 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
     cost: 250,
     icon: "🔥",
     desc: "高功率发电 +50kW；每 5 秒自动消耗 1 煤炭，缺煤停机",
+    requiredTech: "thermal_power",
     powerGenKw: 50,
     fuelItem: "coal",
     fuelIntervalMs: 5000,
@@ -97,6 +118,7 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
     cost: 150,
     icon: "🔋",
     desc: "储能容量 +200kW·s，余电自动充电、缺电自动放电",
+    requiredTech: "grid_storage",
     batteryCapKws: 200,
   },
 };
@@ -104,7 +126,10 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
 /**
  * 仓储区可建造设施列表
  */
-export const STORAGE_FACILITIES: readonly FacilityDef[] = [FACILITIES.basic_warehouse];
+export const STORAGE_FACILITIES: readonly FacilityDef[] = [
+  FACILITIES.basic_warehouse,
+  FACILITIES.transit_warehouse,
+];
 
 /**
  * 能源区可建造设施列表

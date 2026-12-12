@@ -9,8 +9,18 @@ function getCellFromEvent(canvas: HTMLCanvasElement, e: MouseEvent): GridPos | n
   return { x, y };
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
 /**
- * 绑定画布鼠标建造/拖拽/右键拆除，以及 Space/R 全局快捷键
+ * 绑定画布鼠标建造/拖拽/右键拆除，以及 Space/R 全局快捷键（输入框聚焦时自动忽略）
  */
 export function bindCanvasAndKeyboardInput(
   canvas: HTMLCanvasElement,
@@ -58,6 +68,7 @@ export function bindCanvasAndKeyboardInput(
   });
 
   window.addEventListener("keydown", (e) => {
+    if (isEditableTarget(e.target)) return;
     if (e.code === "Space") {
       e.preventDefault();
       handlers.onTogglePause();

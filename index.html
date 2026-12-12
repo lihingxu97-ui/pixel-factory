@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>像素工坊：供应链物语 v0.4</title>
+    <title>像素工坊：供应链物语 v0.5</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
@@ -17,9 +17,9 @@
               <div>
                 <h1>
                   像素工坊：供应链物语
-                  <span style="font-size: 11px; color: var(--teal-light)">v0.4</span>
+                  <span style="font-size: 11px; color: var(--teal-light)">v0.5</span>
                 </h1>
-                <div class="brand-sub">全局电力系统 · 工坊设施槽位 · 十字交叉带 · 简易集市</div>
+                <div class="brand-sub">可视化科技树 · 全局电力 · 定量物流 · 统一交易区</div>
               </div>
             </div>
 
@@ -35,7 +35,7 @@
             <div
               id="hud-wh-pill"
               class="stat-pill"
-              title="仓库满时成品出口亮红灯并堵塞产线，可在简易集市卖货或前往工坊设施建造基础仓库扩容"
+              title="仓库满时成品出口亮红灯并堵塞产线，可前往交易区卖货或前往工坊设施建造仓库扩容"
             >
               <span style="font-size: 15px">📦</span>
               <div>
@@ -94,6 +94,33 @@
               </div>
             </div>
 
+            <!-- 研究所研发进度条 -->
+            <div
+              id="hud-research-pill"
+              class="stat-pill"
+              style="cursor: pointer"
+              title="点击前往【研究所】查看 3×4 可视化科技树"
+            >
+              <span style="font-size: 15px">🔬</span>
+              <div>
+                <div
+                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
+                >
+                  <span id="hud-research-text" style="font-weight: 700">无研发任务</span>
+                  <span id="hud-research-sec" class="mono" style="color: var(--text-muted)"
+                    >0/12</span
+                  >
+                </div>
+                <div class="bar-track" style="width: 104px">
+                  <div
+                    id="hud-research-bar"
+                    class="bar-fill"
+                    style="width: 0%; background: #38bdf8"
+                  ></div>
+                </div>
+              </div>
+            </div>
+
             <div class="stat-pill">
               <span style="font-size: 15px">📅</span>
               <div>
@@ -101,7 +128,7 @@
                   style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
                 >
                   <span id="hud-date" style="font-weight: 700">第1年 1月</span>
-                  <span id="hud-month-sec" class="mono" style="color: var(--text-muted)">40s</span>
+                  <span id="hud-month-sec" class="mono" style="color: var(--text-muted)">60s</span>
                 </div>
                 <div class="bar-track" style="width: 80px">
                   <div id="hud-month-bar" class="bar-fill" style="width: 0%"></div>
@@ -111,10 +138,6 @@
           </div>
 
           <div class="hud-group">
-            <button id="btn-simple-market" class="btn btn-teal" title="打开简易集市买卖原料与成品">
-              🏪 简易集市
-            </button>
-
             <div id="status-badge" class="status-badge status-on mono">
               <span
                 id="status-dot"
@@ -155,10 +178,10 @@
           <span>
             🚨
             <b>仓库已满！</b
-            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或前往【工坊设施】建造【基础仓库】扩容！
+            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或前往【工坊设施】建造仓库扩容！
           </span>
           <div style="display: flex; gap: 6px">
-            <button id="btn-goto-market" class="btn btn-sm btn-amber">🏪 打开简易集市</button>
+            <button id="btn-goto-market" class="btn btn-sm btn-amber">📦 前往交易区</button>
             <button id="btn-goto-facilities" class="btn btn-sm btn-teal">🏗️ 工坊设施扩容</button>
           </div>
         </div>
@@ -168,7 +191,7 @@
           <div style="display: flex; align-items: center; gap: 8px">
             <span class="milestone-tag">当前目标</span>
             <span id="milestone-text" style="color: #fde68a">
-              1. 点击棋盘上的【手动土炉】冶炼铁锭，再打开【简易集市】或【交易区】卖出铁锭！
+              1. 点击棋盘上的【手动土炉】冶炼铁锭，再前往【交易区】卖出铁锭赚取启动资金！
             </span>
           </div>
           <span
@@ -375,8 +398,40 @@
         </div>
       </section>
 
-      <!-- ==================== 2. 交易区 ==================== -->
-      <section id="view-market" class="hidden">
+      <!-- ==================== 2. 交易区（采购 + 现货出售） ==================== -->
+      <section
+        id="view-market"
+        class="hidden"
+        style="display: flex; flex-direction: column; gap: 12px"
+      >
+        <div class="panel" style="padding: 14px">
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 10px;
+            "
+          >
+            <div>
+              <h2 style="font-size: 15px; color: var(--teal-light)">🛒 基础原料采购</h2>
+              <p style="font-size: 12px; color: var(--text-muted)">
+                直接在交易区采购基础原料补给产线（受全局仓库上限限制，铜矿需先研发【机械组装】解锁）。
+              </p>
+            </div>
+            <span
+              id="market-buy-meta"
+              class="mono"
+              style="font-size: 12px; color: var(--teal-light); font-weight: 700"
+            >
+              可用库容：5 格
+            </span>
+          </div>
+          <div id="market-buy-list" class="grid-3"></div>
+        </div>
+
         <div class="panel" style="padding: 14px">
           <div
             style="
@@ -389,7 +444,7 @@
             "
           >
             <div>
-              <h2 style="font-size: 15px; color: var(--amber-light)">📦 现货交易与库存清理</h2>
+              <h2 style="font-size: 15px; color: var(--amber-light)">📦 现货出售与库存清理</h2>
               <p style="font-size: 12px; color: var(--text-muted)">
                 所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。
               </p>
@@ -425,9 +480,18 @@
             📜 月度大宗长期订单
           </h2>
           <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
-            签约后每月末（40秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。
+            签约后每月末（60秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。
           </p>
-          <div id="orders-grid" class="grid-3"></div>
+          <div id="orders-lock" class="lock-panel">
+            <div>
+              <b>🔒 尚未解锁【大宗订单交易区】</b>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
+                请前往【研究所】完成经营与仓储分支节点 <b>【大宗合约】</b>（前置：仓储扩容）后开启。
+              </div>
+            </div>
+            <button data-goto-research="true" class="btn btn-sm btn-teal">🔬 前往研究所研发</button>
+          </div>
+          <div id="orders-grid" class="grid-3 hidden"></div>
         </div>
 
         <div class="panel" style="padding: 14px">
@@ -437,43 +501,78 @@
           <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
             一次性买断周边矿场，每月末免费向仓库输送一批矿石（若仓库已满则顺延/截断提示）。
           </p>
-          <div id="plots-grid" class="grid-2"></div>
+          <div id="plots-lock" class="lock-panel">
+            <div>
+              <b>🔒 尚未解锁【地产交易区】</b>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
+                请前往【研究所】完成经营与仓储分支节点 <b>【地产收购】</b>（前置：大宗合约）后开启。
+              </div>
+            </div>
+            <button data-goto-research="true" class="btn btn-sm btn-teal">🔬 前往研究所研发</button>
+          </div>
+          <div id="plots-grid" class="grid-2 hidden"></div>
         </div>
       </section>
 
-      <!-- ==================== 4. 研究所 ==================== -->
+      <!-- ==================== 4. 研究所（3×4 可视化科技树） ==================== -->
       <section
         id="view-research"
         class="hidden"
         style="display: flex; flex-direction: column; gap: 12px"
       >
         <div class="panel" style="padding: 14px">
-          <h2 style="font-size: 15px; color: var(--teal-light); margin-bottom: 4px">
-            🔬 工业技术研究所
-          </h2>
-          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
-            当前 v0.3 提供基础效率升级；完整 3 分支可视化科技树（自动化 / 能源 / 经营）将在 v0.5
-            上线。
-          </p>
-          <div id="tech-grid" class="grid-3"></div>
-        </div>
-
-        <div class="panel" style="padding: 14px; border-style: dashed; border-color: #4b5375">
-          <div style="font-weight: 800; color: var(--amber-light); margin-bottom: 6px">
-            🚧 v0.4 ~ v0.5 科技树路线图预告
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              justify-content: space-between;
+              align-items: center;
+              gap: 10px;
+              margin-bottom: 10px;
+            "
+          >
+            <div>
+              <h2 style="font-size: 15px; color: var(--teal-light)">
+                🔬 工业技术研究所 · 3×4 可视化科技树
+              </h2>
+              <p style="font-size: 12px; color: var(--text-muted)">
+                单线研发制：启动后立即扣除金币与仓库物资并开启真实倒计时（全局暂停时同步暂停）。
+              </p>
+            </div>
+            <div style="display: flex; gap: 10px; font-size: 11px; color: var(--text-muted)">
+              <span><b style="color: var(--teal-light)">■</b> 已研发</span>
+              <span><b style="color: var(--amber-light)">■</b> 研发中</span>
+              <span><b style="color: #38bdf8">■</b> 可研发</span>
+              <span><b style="color: var(--text-dim)">■</b> 未解锁</span>
+            </div>
           </div>
-          <div class="grid-3" style="font-size: 12px; color: var(--text-muted)">
-            <div class="card">
-              <b>⚙️ 自动化分支</b>
-              <span>手动土炉 → 简易物流 → 电气熔炼 → 机械组装 → 精密制造</span>
+
+          <div id="research-active-banner" class="research-active-banner">
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 8px;
+                font-size: 12px;
+              "
+            >
+              <span id="research-active-text" style="font-weight: 700">当前无进行中的研发任务</span>
+              <span id="research-active-sec" class="mono" style="color: var(--text-muted)">—</span>
             </div>
-            <div class="card">
-              <b>⚡ 能源分支 (v0.4)</b>
-              <span>风力发电 (+15kW) → 火力发电 (+50kW 喂煤) → 电网蓄电池</span>
+            <div class="bar-track" style="width: 100%; height: 7px; margin-top: 6px">
+              <div
+                id="research-active-bar"
+                class="bar-fill"
+                style="width: 0%; background: var(--amber)"
+              ></div>
             </div>
-            <div class="card">
-              <b>📦 经营与仓储分支</b>
-              <span>仓储扩容 → 大宗合约 → 地产收购 → 精益管理</span>
+          </div>
+
+          <div id="tech-tree-wrap" class="tech-tree-wrap">
+            <div id="tech-tree-stage" class="tech-tree-stage">
+              <svg id="tech-tree-svg" class="tech-tree-svg"></svg>
+              <div id="tech-tree-grid" class="tech-tree-grid"></div>
             </div>
           </div>
         </div>
@@ -682,32 +781,6 @@
         <div style="display: flex; justify-content: flex-end; gap: 8px">
           <button id="modal-cancel" class="btn">取消</button>
           <button id="modal-ok" class="btn btn-amber">确认</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 简易集市弹窗 -->
-    <div id="simple-market-mask" class="hidden">
-      <div class="panel simple-market-box">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
-          <div>
-            <h3 style="font-size: 15px; color: var(--amber-light)">🏪 简易集市</h3>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
-              资金 <b id="sm-gold" class="mono" style="color: var(--amber-light)">500G</b> · 仓库
-              <b id="sm-wh" class="mono" style="color: var(--teal-light)">25 / 30</b>
-            </div>
-          </div>
-          <button id="simple-market-close" class="btn btn-sm">✕ 关闭</button>
-        </div>
-
-        <div>
-          <div class="sm-section-title">📥 买入原料（受仓库容量上限限制）</div>
-          <div id="simple-market-buy-list" class="sm-list"></div>
-        </div>
-
-        <div>
-          <div class="sm-section-title" style="color: var(--amber-light)">📤 卖出成品</div>
-          <div id="simple-market-sell-list" class="sm-list"></div>
         </div>
       </div>
     </div>

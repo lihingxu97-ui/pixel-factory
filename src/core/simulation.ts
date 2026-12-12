@@ -1,10 +1,11 @@
 import { BUILDINGS } from "../data/buildings";
 import {
+  BASE_BELT_MS,
   DIRS,
   MACHINE_BUFFER_LIMIT,
   MANUAL_FURNACE_CONFIG,
-  MONTH_SEC,
   PRODUCTION_WINDOW_MS,
+  SECONDS_PER_MONTH,
   SPLITTER_DIR_OFFSETS,
 } from "../data/config";
 import { ITEMS, type ItemId, type RawItemId } from "../data/items";
@@ -12,11 +13,12 @@ import { CONTRACTS, PLOTS } from "../data/market";
 import { findReadyRecipe, getRecipesForBuilding, isAcceptedMachineInput } from "../data/recipes";
 import { collectMasters, getMasterAt, getPorts } from "./grid";
 import { stepPower } from "./power";
-import type { Direction, GameNotification, GameState, SpeedMultiplier } from "./types";
-import { getBeltMs, getWarehouseCap, getWarehouseUsed, isWarehouseFull } from "./warehouse";
+import { getProcessingSpeedMult, isRawInputItemUnlocked, stepResearch } from "./research";
+import type { Direction, GameNotification, GameState, RawFeedMode, SpeedMultiplier } from "./types";
+import { getWarehouseCap, getWarehouseUsed, isWarehouseFull } from "./warehouse";
 
 /**
- * 为指定坐标的【原料进口】绑定或解绑原料类型
+ * 为指定坐标的【原料进口】绑定或解绑原料类型（校验对应原料是否已解锁）
  */
 export function bindRawInputItem(
   state: GameState,
@@ -26,9 +28,43 @@ export function bindRawInputItem(
 ): boolean {
   const m = getMasterAt(state.grid, mx, my);
   if (!m || m.type !== "raw_input") return false;
+  if (itemId !== null && !isRawInputItemUnlocked(state, itemId)) {
+    return false;
+  }
   m.boundItem = itemId;
   m.timer = 0;
-  m.shortage = !itemId || (state.warehouse[itemId] || 0) <= 0;
+  m.shortage =
+    !(m.feedMode === "limited" && (m.feedRemaining ?? 0) <= 0) &&
+    (!itemId || (state.warehouse[itemId] || 0) <= 0);
+  return true;
+}
+
+/**
+ * 设置【原料进口】的投放模式（无限投放 / 定量投放 N 个）
+ */
+export function setRawInputFeedConfig(
+  state: GameState,
+  mx: number,
+  my: number,
+  mode: RawFeedMode,
+  targetAmount?: number,
+): boolean {
+  const m = getMasterAt(state.grid, mx, my);
+  if (!m || m.type !== "raw_input") return false;
+
+  m.feedMode = mode;
+  m.timer = 0;
+  if (mode === "limited") {
+    const quota =
+      targetAmount !== undefined && Number.isFinite(targetAmount)
+        ? Math.max(0, Math.floor(targetAmount))
+        : Math.max(1, m.feedTarget ?? 10);
+    m.feedTarget = quota;
+    m.feedRemaining = quota;
+    m.shortage = quota > 0 && (!m.boundItem || (state.warehouse[m.boundItem] || 0) <= 0);
+  } else {
+    m.shortage = !m.boundItem || (state.warehouse[m.boundItem] || 0) <= 0;
+  }
   return true;
 }
 
@@ -40,7 +76,7 @@ export type LoadManualFurnaceResult =
     };
 
 /**
- * 向指定坐标的【手动土炉】投入 1 铁矿 + 1 煤炭（从全局仓库扣除）并启动 3 秒冶炼
+ * 向指定坐标的【手动土炉】投入 1 铁矿 + 1 煤炭（从全局仓库扣除）并启动冶炼
  */
 export function loadManualFurnace(
   state: GameState,
@@ -109,7 +145,7 @@ export function collectManualFurnace(
 }
 
 /**
- * 尝试向目标格推送一件物品（支持传送带/分流器、十字交叉带双通道、成品出口爆仓校验、多格机器端口匹配）
+ * 尝试向目标格推送一件物品（支持传送带/高速传送带/分流器、十字交叉带双通道、成品出口爆仓校验、多格机器端口匹配）
  */
 export function tryPushTo(
   state: GameState,
@@ -122,7 +158,7 @@ export function tryPushTo(
   const m = getMasterAt(state.grid, tx, ty);
   if (!m) return false;
 
-  if (m.type === "conveyor" || m.type === "splitter") {
+  if (m.type === "conveyor" || m.type === "fast_conveyor" || m.type === "splitter") {
     if (m.item === null) {
       m.item = itemId;
       m.timer = 0;
@@ -176,7 +212,7 @@ export function tryPushTo(
 }
 
 /**
- * 单步模拟电力演算、手动土炉冶炼、电动生产加工、双通道交叉带物流与原料进口扣库存输出
+ * 单步模拟电力演算、手动土炉冶炼、电动生产加工、双通道交叉带/高速传送带物流与原料进口定量/无限投放
  */
 export function stepSimulation(
   state: GameState,
@@ -187,16 +223,16 @@ export function stepSimulation(
 
   // 0. 推进全局电力系统（含火力发电机耗煤与蓄电池自动充放电）
   const power = stepPower(state, dtMs);
-  const beltMs = getBeltMs(state);
+  const speedMult = getProcessingSpeedMult(state);
   const isFull = isWarehouseFull(state);
   const masters = collectMasters(state.grid);
 
-  // 1. 更新成品出口红灯状态 & 手动土炉 3 秒冶炼（0kW，不受欠电影响）
+  // 1. 更新成品出口红灯状态 & 手动土炉冶炼（0kW，不受欠电影响，受精益管理加速）
   for (const m of masters) {
     if (m.type === "output") {
       m.blocked = isFull;
     } else if (m.type === "manual_furnace" && m.furnace && m.furnace.status === "smelting") {
-      m.furnace.timer += dtMs;
+      m.furnace.timer += dtMs * speedMult;
       if (m.furnace.timer >= MANUAL_FURNACE_CONFIG.durationMs) {
         m.furnace.timer = MANUAL_FURNACE_CONFIG.durationMs;
         m.furnace.status = "done";
@@ -211,14 +247,14 @@ export function stepSimulation(
     }
   }
 
-  // 2. 电动生产建筑加工与输出（按 实际供电 / 总需求 比例缩放加工速度）
+  // 2. 电动生产建筑加工与输出（按 实际供电 / 总需求 比例缩放，并叠加精益管理全厂加工速度加成）
   for (const m of masters) {
     if (getRecipesForBuilding(m.type).length === 0) continue;
 
     const ports = getPorts(m.type, m.dir, m.mx, m.my);
     const out = ports.outputs[0];
     const powerKw = BUILDINGS[m.type].powerKw;
-    const effectiveDtMs = powerKw > 0 ? dtMs * power.efficiency : dtMs;
+    const effectiveDtMs = (powerKw > 0 ? dtMs * power.efficiency : dtMs) * speedMult;
 
     if (!m.outputItem) {
       const recipe = findReadyRecipe(m.type, m.buf);
@@ -243,7 +279,7 @@ export function stepSimulation(
     }
   }
 
-  // 3. 传送带、十字交叉带与分流器推进（0kW，不受欠电影响；同帧刚入格的物品不二次推进，保证四方向对称）
+  // 3. 传送带、高速传送带、十字交叉带与分流器推进（0kW，不受欠电影响；同帧刚入格的物品不二次推进）
   const arrivedBelts = new Set<object>();
   const pushFromBelt = (tx: number, ty: number, itemId: ItemId, pushDir: Direction): boolean => {
     const target = getMasterAt(state.grid, tx, ty);
@@ -253,7 +289,11 @@ export function stepSimulation(
         const lane =
           pushDir === 1 || pushDir === 3 ? target.cross.horizontal : target.cross.vertical;
         arrivedBelts.add(lane);
-      } else if (target.type === "conveyor" || target.type === "splitter") {
+      } else if (
+        target.type === "conveyor" ||
+        target.type === "fast_conveyor" ||
+        target.type === "splitter"
+      ) {
         arrivedBelts.add(target);
       }
     }
@@ -261,7 +301,8 @@ export function stepSimulation(
   };
 
   for (const m of masters) {
-    if (m.type === "conveyor" && m.item && !arrivedBelts.has(m)) {
+    const beltMs = BUILDINGS[m.type].beltMs ?? BASE_BELT_MS;
+    if ((m.type === "conveyor" || m.type === "fast_conveyor") && m.item && !arrivedBelts.has(m)) {
       m.timer += dtMs;
       if (m.timer >= beltMs) {
         const d = DIRS[m.dir];
@@ -313,13 +354,19 @@ export function stepSimulation(
     }
   }
 
-  // 4. 原料进口：必须绑定原料并从全局仓库扣除库存，缺料时暂停并标红提示
+  // 4. 原料进口：支持无限投放与定量投放，均从全局仓库扣除库存
   const spawnIntervalMs = BUILDINGS.raw_input.spawnIntervalMs ?? 2400;
   for (const m of masters) {
     if (m.type !== "raw_input") continue;
     const bound = m.boundItem;
     if (!bound) {
       m.shortage = true;
+      m.timer = 0;
+      continue;
+    }
+
+    if (m.feedMode === "limited" && (m.feedRemaining ?? 0) <= 0) {
+      m.shortage = false;
       m.timer = 0;
       continue;
     }
@@ -337,12 +384,17 @@ export function stepSimulation(
       const d = DIRS[m.dir];
       if (tryPushTo(state, m.mx + d.dx, m.my + d.dy, bound, nowMs, m.dir)) {
         state.warehouse[bound] = Math.max(0, (state.warehouse[bound] || 0) - 1);
+        if (m.feedMode === "limited") {
+          m.feedRemaining = Math.max(0, (m.feedRemaining ?? 1) - 1);
+        }
         m.timer = 0;
-        if ((state.warehouse[bound] || 0) <= 0) {
+        if (m.feedMode === "limited" && (m.feedRemaining ?? 0) <= 0) {
+          m.shortage = false;
+        } else if ((state.warehouse[bound] || 0) <= 0) {
           m.shortage = true;
         }
       } else {
-        m.timer = spawnIntervalMs; // 下游堵塞时不扣除仓库库存
+        m.timer = spawnIntervalMs; // 下游堵塞时不扣除仓库库存与定量配额
       }
     }
   }
@@ -351,7 +403,7 @@ export function stepSimulation(
 }
 
 /**
- * 月末结算：推进日期、结算矿场免费送矿与大宗订单月结
+ * 月末结算：推进日期、重置商会月度闲聊次数、结算矿场免费送矿与大宗订单月结
  */
 export function onMonthEnd(state: GameState): GameNotification[] {
   const notifications: GameNotification[] = [];
@@ -361,6 +413,9 @@ export function onMonthEnd(state: GameState): GameNotification[] {
     state.month = 1;
     state.year += 1;
   }
+
+  // 跨月刷新商会日常闲聊次数
+  state.npc.chattedThisMonth = false;
 
   // 地产矿场月度免费送矿
   for (const plot of PLOTS) {
@@ -422,7 +477,7 @@ export function onMonthEnd(state: GameState): GameNotification[] {
 }
 
 /**
- * 推进一次后台主循环 Tick：更新电力、生产模拟、月度计时与一分钟产能滑窗
+ * 推进一次后台主循环 Tick：更新电力、生产模拟、科技研发倒计时、统一月份计时与产能滑窗
  */
 export function advanceGameTick(
   state: GameState,
@@ -432,10 +487,11 @@ export function advanceGameTick(
 ): GameNotification[] {
   const dtMs = tickMs * speedMult;
   const notifications: GameNotification[] = stepSimulation(state, dtMs, nowMs);
+  notifications.push(...stepResearch(state, dtMs));
 
   state.monthProg += (tickMs / 1000) * speedMult;
-  if (state.monthProg >= MONTH_SEC) {
-    state.monthProg -= MONTH_SEC;
+  if (state.monthProg >= SECONDS_PER_MONTH) {
+    state.monthProg -= SECONDS_PER_MONTH;
     notifications.push(...onMonthEnd(state));
   }
 

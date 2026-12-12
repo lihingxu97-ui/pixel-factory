@@ -1,3 +1,4 @@
+import { isContractsUnlocked, isRealEstateUnlocked } from "../core/research";
 import type { GameState } from "../core/types";
 import { ITEMS } from "../data/items";
 import {
@@ -108,43 +109,66 @@ function ensurePlotsMounted(grid: HTMLElement): PlotCardRefs[] {
 }
 
 /**
- * 渲染月度大宗长期订单与矿场地产买断卡片（一次性挂载节点并就地更新）
+ * 渲染月度大宗长期订单与矿场地产买断卡片（含科技解锁门控与就地节点更新）
  */
 export function renderContracts(state: GameState): void {
-  const orderCards = ensureOrdersMounted(getEl("orders-grid"));
-  for (const { def, card, btn } of orderCards) {
-    const st = state.contracts[def.id] || { active: false, done: 0 };
-    card.className = `card ${st.active ? "card-active" : ""}`;
-    if (st.active) {
-      btn.dataset.contractActive = "false";
-      btn.className = "btn btn-sm btn-rose";
-      btn.textContent = `履约中 (${st.done}/${def.months}) · 终止`;
-    } else {
-      btn.dataset.contractActive = "true";
-      btn.className = "btn btn-sm btn-amber";
-      btn.textContent = "签署订单";
+  const contractsUnlocked = isContractsUnlocked(state);
+  const plotsUnlocked = isRealEstateUnlocked(state);
+
+  const ordersGrid = getEl("orders-grid");
+  getEl("orders-lock").classList.toggle("hidden", contractsUnlocked);
+  ordersGrid.classList.toggle("hidden", !contractsUnlocked);
+
+  if (contractsUnlocked) {
+    const orderCards = ensureOrdersMounted(ordersGrid);
+    for (const { def, card, btn } of orderCards) {
+      const st = state.contracts[def.id] || { active: false, done: 0 };
+      card.className = `card ${st.active ? "card-active" : ""}`;
+      if (st.active) {
+        btn.dataset.contractActive = "false";
+        btn.className = "btn btn-sm btn-rose";
+        btn.textContent = `履约中 (${st.done}/${def.months}) · 终止`;
+      } else {
+        btn.dataset.contractActive = "true";
+        btn.className = "btn btn-sm btn-amber";
+        btn.textContent = "签署订单";
+      }
     }
   }
 
-  const plotCards = ensurePlotsMounted(getEl("plots-grid"));
-  for (const { def, card, statusEl, btn } of plotCards) {
-    const owned = !!state.plots[def.id];
-    card.className = `card ${owned ? "card-owned" : ""}`;
-    statusEl.style.color = owned ? "var(--teal-light)" : "var(--amber-light)";
-    statusEl.textContent = owned ? "已买断" : `${def.cost}G`;
-    btn.disabled = owned || state.gold < def.cost;
-    btn.className = `btn ${owned ? "" : "btn-amber"}`;
-    btn.textContent = owned ? "永久运营中" : "一次性买断";
+  const plotsGrid = getEl("plots-grid");
+  getEl("plots-lock").classList.toggle("hidden", plotsUnlocked);
+  plotsGrid.classList.toggle("hidden", !plotsUnlocked);
+
+  if (plotsUnlocked) {
+    const plotCards = ensurePlotsMounted(plotsGrid);
+    for (const { def, card, statusEl, btn } of plotCards) {
+      const owned = !!state.plots[def.id];
+      card.className = `card ${owned ? "card-owned" : ""}`;
+      statusEl.style.color = owned ? "var(--teal-light)" : "var(--amber-light)";
+      statusEl.textContent = owned ? "已买断" : `${def.cost}G`;
+      btn.disabled = owned || state.gold < def.cost;
+      btn.className = `btn ${owned ? "" : "btn-amber"}`;
+      btn.textContent = owned ? "永久运营中" : "一次性买断";
+    }
   }
 }
 
 /**
- * 绑定大宗订单签/退与地产买断交互事件
+ * 绑定大宗订单签/退、地产买断与跳转研究所事件
  */
 export function bindContractsEvents(handlers: {
   onToggleContract: (id: ContractId, active: boolean) => void;
   onBuyPlot: (id: PlotId) => void;
+  onGotoResearch: () => void;
 }): void {
+  getEl("view-contracts").addEventListener("click", (e) => {
+    const gotoBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-goto-research]");
+    if (gotoBtn) {
+      handlers.onGotoResearch();
+    }
+  });
+
   getEl("orders-grid").addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-contract-id]");
     if (!btn) return;

@@ -6,7 +6,7 @@ import { createInitialPowerState, recomputePowerSnapshot } from "./power";
 import type { GameState } from "./types";
 
 /**
- * 构建 v0.4 初始游戏状态树（含 500G、15 铁矿、10 煤炭、主建筑等级与工坊设施槽位）
+ * 构建 v0.5 初始游戏状态树（默认仅解锁手动土炉与基础仓库，其余由科技树逐步解锁）
  */
 export function createInitialState(): GameState {
   const mainBuildingLevel = INITIAL_MAIN_BUILDING_LEVEL;
@@ -29,9 +29,10 @@ export function createInitialState(): GameState {
     facilities: createInitialFacilities(mainBuildingLevel),
     power: createInitialPowerState(),
     techs: {},
+    activeResearch: null,
     plots: {},
     contracts: {},
-    npc: { affection: 0, chatIdx: 0 },
+    npc: { affection: 0, chatIdx: 0, chattedThisMonth: false },
     grid: createEmptyGrid(),
     stats: {
       soldIngot: false,

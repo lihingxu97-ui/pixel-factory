@@ -4,6 +4,8 @@ import {
   getStorageFacilityCapBonus,
   getStorageFacilityCount,
 } from "../core/facilities";
+import { getCoalGeneratorFuelIntervalMs, getCoalGeneratorPowerKw } from "../core/power";
+import { isFacilityUnlocked } from "../core/research";
 import type { FacilitySlot, GameState } from "../core/types";
 import { getWarehouseCap, getWarehouseUsed } from "../core/warehouse";
 import {
@@ -14,19 +16,25 @@ import {
   type FacilityId,
   type FacilityZone,
 } from "../data/facilities";
+import { TECHS } from "../data/techs";
 import { getEl } from "./dom";
 
 type CachedSlotEntry =
   | {
       readonly key: "empty";
       readonly root: HTMLDivElement;
-      readonly buildBtns: readonly { readonly def: FacilityDef; readonly btn: HTMLButtonElement }[];
+      readonly buildBtns: readonly {
+        readonly def: FacilityDef;
+        readonly btn: HTMLButtonElement;
+        readonly rightEl: HTMLSpanElement | null;
+      }[];
     }
   | {
       readonly key: string;
       readonly root: HTMLDivElement;
       readonly badgeEl: HTMLSpanElement;
       readonly descEl: HTMLDivElement;
+      readonly upgradeBtn: HTMLButtonElement | null;
     };
 
 const slotCaches: Record<FacilityZone, CachedSlotEntry[]> = {
@@ -69,14 +77,29 @@ function createSlotEntry(
 
     topWrap.append(header, titleEl, descEl);
 
+    const actionWrap = document.createElement("div");
+    actionWrap.className = "slot-actions";
+
+    let upgradeBtn: HTMLButtonElement | null = null;
+    if (def.upgradeTo && def.upgradeCost !== undefined) {
+      const targetDef = FACILITIES[def.upgradeTo];
+      upgradeBtn = document.createElement("button");
+      upgradeBtn.dataset.facUpgradeZone = zone;
+      upgradeBtn.dataset.facUpgradeSlot = String(idx);
+      upgradeBtn.className = "btn btn-sm btn-amber";
+      upgradeBtn.textContent = `⬆️ 升级为${targetDef.name} (${def.upgradeCost}G · +${targetDef.warehouseCapBonus}库容)`;
+      actionWrap.appendChild(upgradeBtn);
+    }
+
     const removeBtn = document.createElement("button");
     removeBtn.dataset.facRemoveZone = zone;
     removeBtn.dataset.facSlot = String(idx);
     removeBtn.className = "btn btn-sm btn-rose";
     removeBtn.textContent = `拆除 (返还 ${def.cost}G)`;
+    actionWrap.appendChild(removeBtn);
 
-    card.append(topWrap, removeBtn);
-    return { key: slotKey, root: card, badgeEl, descEl };
+    card.append(topWrap, actionWrap);
+    return { key: slotKey, root: card, badgeEl, descEl, upgradeBtn };
   }
 
   card.className = "slot-card slot-empty";
@@ -99,27 +122,20 @@ function createSlotEntry(
     btn.dataset.facBuildZone = zone;
     btn.dataset.facSlot = String(idx);
     btn.dataset.facId = def.id;
-    if (zone === "storage") {
-      btn.className = "btn btn-sm btn-teal";
-      btn.style.width = "100%";
-      btn.textContent = `${def.icon} 建造${def.name} (${def.cost}G · +${def.warehouseCapBonus}库容)`;
-    } else {
-      const tag = def.powerGenKw ? `+${def.powerGenKw}kW` : `${def.batteryCapKws}kW·s`;
-      btn.className = "btn btn-sm";
-      btn.style.width = "100%";
-      btn.style.justifyContent = "space-between";
-      btn.title = def.desc;
+    btn.className = def.id === "basic_warehouse" ? "btn btn-sm btn-teal" : "btn btn-sm";
+    btn.style.width = "100%";
+    btn.style.justifyContent = "space-between";
+    btn.title = def.desc;
 
-      const leftSpan = document.createElement("span");
-      leftSpan.textContent = `${def.icon} ${def.name}`;
-      const rightSpan = document.createElement("span");
-      rightSpan.className = "mono";
-      rightSpan.style.color = "var(--amber-light)";
-      rightSpan.textContent = `${def.cost}G · ${tag}`;
-      btn.append(leftSpan, rightSpan);
-    }
+    const leftSpan = document.createElement("span");
+    leftSpan.textContent = `${def.icon} ${def.name}`;
+    const rightSpan = document.createElement("span");
+    rightSpan.className = "mono";
+    rightSpan.style.color = def.id === "basic_warehouse" ? "#0f172a" : "var(--amber-light)";
+    btn.append(leftSpan, rightSpan);
+
     actions.appendChild(btn);
-    return { def, btn };
+    return { def, btn, rightEl: rightSpan };
   });
 
   card.append(topWrap, actions);
@@ -130,7 +146,27 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
   if (entry.key === "empty" || !slot) {
     if (entry.key === "empty") {
       for (const item of entry.buildBtns) {
-        item.btn.disabled = state.gold < item.def.cost;
+        const def = item.def;
+        const unlocked = isFacilityUnlocked(state, def.id);
+        const reqName = def.requiredTech ? TECHS[def.requiredTech].name : "";
+        item.btn.disabled = !unlocked || state.gold < def.cost;
+        if (item.rightEl) {
+          if (!unlocked) {
+            item.rightEl.textContent = `🔒 需【${reqName}】`;
+            item.rightEl.style.color = "#fda4af";
+          } else {
+            const tag = def.warehouseCapBonus
+              ? `+${def.warehouseCapBonus}库容`
+              : def.id === "coal_generator"
+                ? `+${getCoalGeneratorPowerKw(state)}kW`
+                : def.powerGenKw
+                  ? `+${def.powerGenKw}kW`
+                  : `${def.batteryCapKws}kW·s`;
+            item.rightEl.textContent = `${def.cost}G · ${tag}`;
+            item.rightEl.style.color =
+              def.id === "basic_warehouse" ? "#0f172a" : "var(--amber-light)";
+          }
+        }
       }
     }
     return;
@@ -140,7 +176,13 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
   const p = state.power;
   entry.root.classList.toggle("slot-warn", slot.outOfFuel);
 
-  if (slot.facilityId === "basic_warehouse") {
+  if (entry.upgradeBtn && def.upgradeTo && def.upgradeCost !== undefined) {
+    const canUpgradeTech = isFacilityUnlocked(state, def.upgradeTo);
+    entry.upgradeBtn.classList.toggle("hidden", !canUpgradeTech);
+    entry.upgradeBtn.disabled = !canUpgradeTech || state.gold < def.upgradeCost;
+  }
+
+  if (slot.facilityId === "basic_warehouse" || slot.facilityId === "transit_warehouse") {
     entry.badgeEl.className = "slot-badge slot-badge-teal";
     entry.badgeEl.textContent = "运行中";
     entry.descEl.textContent = def.desc;
@@ -149,20 +191,22 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
     entry.badgeEl.textContent = "运行中";
     entry.descEl.innerHTML = `持续输出 <b class="mono" style="color:var(--teal-light)">+${def.powerGenKw}kW</b>（零消耗）`;
   } else if (slot.facilityId === "coal_generator") {
-    const interval = def.fuelIntervalMs ?? 5000;
+    const powerKw = getCoalGeneratorPowerKw(state);
+    const interval = getCoalGeneratorFuelIntervalMs(state);
+    const intervalSec = Math.round(interval / 1000);
     if (slot.outOfFuel) {
       entry.badgeEl.className = "slot-badge slot-badge-rose";
       entry.badgeEl.textContent = "缺煤停机";
-      entry.descEl.innerHTML = `<b style="color:var(--rose)">全局仓库煤炭不足！</b>请去【简易集市】购入煤炭（当前 ${state.warehouse.coal || 0}）。`;
+      entry.descEl.innerHTML = `<b style="color:var(--rose)">全局仓库煤炭不足！</b>请去【交易区】采购煤炭（当前 ${state.warehouse.coal || 0}）。`;
     } else if (slot.isFueled) {
       const leftSec = Math.max(0, (interval - slot.fuelTimerMs) / 1000).toFixed(1);
       entry.badgeEl.className = "slot-badge slot-badge-amber";
-      entry.badgeEl.textContent = "燃烧 +50kW";
-      entry.descEl.innerHTML = `稳定发电 <b class="mono" style="color:var(--amber-light)">+${def.powerGenKw}kW</b> · 下次耗煤 <b class="mono">${leftSec}s</b>（仓库余煤 ${state.warehouse.coal || 0}）`;
+      entry.badgeEl.textContent = `燃烧 +${powerKw}kW`;
+      entry.descEl.innerHTML = `稳定发电 <b class="mono" style="color:var(--amber-light)">+${powerKw}kW</b>（${intervalSec}s/煤）· 下次耗煤 <b class="mono">${leftSec}s</b>（余煤 ${state.warehouse.coal || 0}）`;
     } else {
       entry.badgeEl.className = "slot-badge";
       entry.badgeEl.textContent = "待点火";
-      entry.descEl.textContent = "已就绪，模拟运行后将自动消耗 1 煤炭点火发电（+50kW）。";
+      entry.descEl.textContent = `已就绪，模拟运行后将自动消耗 1 煤炭点火发电（+${powerKw}kW，${intervalSec}s/煤）。`;
     }
   } else if (slot.facilityId === "grid_battery") {
     const net = state.power.batteryNetKw;
@@ -216,7 +260,7 @@ function syncZoneGrid(
 }
 
 /**
- * 渲染独立【工坊设施】面板（仓储区 + 能源区槽位就地更新，保留未变更槽位按钮节点）
+ * 渲染独立【工坊设施】面板（仓储区 + 能源区槽位就地更新，支持科技解锁、仓库升级与热能优化显示）
  */
 export function renderFacilities(state: GameState): void {
   const storageLimit = getFacilitySlotLimit(state, "storage");
@@ -245,10 +289,11 @@ export function renderFacilities(state: GameState): void {
 }
 
 /**
- * 绑定【工坊设施】建造与拆除交互事件
+ * 绑定【工坊设施】建造、升级与拆除交互事件
  */
 export function bindFacilitiesEvents(handlers: {
   onBuild: (zone: FacilityZone, slotIndex: number, facilityId: FacilityId) => void;
+  onUpgrade: (zone: FacilityZone, slotIndex: number) => void;
   onRemove: (zone: FacilityZone, slotIndex: number) => void;
 }): void {
   const container = getEl("view-facilities");
@@ -260,6 +305,18 @@ export function bindFacilitiesEvents(handlers: {
       const facilityId = buildBtn.dataset.facId as FacilityId | undefined;
       if (zone && facilityId && slotIndex >= 0) {
         handlers.onBuild(zone, slotIndex, facilityId);
+      }
+      return;
+    }
+
+    const upgradeBtn = (e.target as HTMLElement).closest<HTMLButtonElement>(
+      "[data-fac-upgrade-slot]",
+    );
+    if (upgradeBtn && !upgradeBtn.disabled) {
+      const zone = upgradeBtn.dataset.facUpgradeZone as FacilityZone | undefined;
+      const slotIndex = Number(upgradeBtn.dataset.facUpgradeSlot ?? "-1");
+      if (zone && slotIndex >= 0) {
+        handlers.onUpgrade(zone, slotIndex);
       }
       return;
     }

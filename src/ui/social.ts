@@ -1,6 +1,6 @@
 import type { GameState } from "../core/types";
 import { getNpcLevelInfo } from "../core/warehouse";
-import { NPC_TYPEWRITER_MS } from "../data/config";
+import { NPC_TYPEWRITER_MS, SECONDS_PER_MONTH } from "../data/config";
 import { NPC_GIFTS, NPC_LINES, type NpcExpression, type NpcGiftConfig } from "../data/npc";
 import { getEl } from "./dom";
 
@@ -20,7 +20,7 @@ export interface SocialController {
 }
 
 /**
- * 创建商会代表林溪 UI 控制器（含打字机动画与三种表情切换）
+ * 创建商会代表林溪 UI 控制器（含打字机动画、三种表情切换与按月冷却闲聊按钮）
  */
 export function createSocialController(): SocialController {
   let typeTimer: ReturnType<typeof setInterval> | null = null;
@@ -58,6 +58,17 @@ export function createSocialController(): SocialController {
       getEl("npc-lv").textContent = `好感度 Lv.${lv}`;
       getEl("npc-bar").style.width = `${pct}%`;
       getEl("npc-pts").textContent = `${state.npc.affection} / ${goal}`;
+
+      const chatBtn = getEl<HTMLButtonElement>("btn-npc-chat");
+      if (state.npc.chattedThisMonth) {
+        const remSec = Math.max(1, Math.ceil(SECONDS_PER_MONTH - state.monthProg));
+        chatBtn.disabled = true;
+        chatBtn.textContent = `☕ 本月已闲聊 (${remSec}s 后刷新)`;
+      } else {
+        chatBtn.disabled = false;
+        chatBtn.textContent = "☕ 日常闲聊 (+8 好感)";
+      }
+
       getEl<HTMLButtonElement>("btn-gift-gear").disabled =
         (state.warehouse.gear || 0) < NPC_GIFTS.gear.need;
       getEl<HTMLButtonElement>("btn-gift-mech").disabled =

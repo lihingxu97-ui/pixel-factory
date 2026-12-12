@@ -1,4 +1,5 @@
 import { getMasterAt } from "../core/grid";
+import { isBuildingUnlocked } from "../core/research";
 import type { Direction, GameState } from "../core/types";
 import {
   BUILDING_CATEGORIES,
@@ -9,6 +10,7 @@ import {
 } from "../data/buildings";
 import { DIRS, MANUAL_FURNACE_CONFIG } from "../data/config";
 import { ITEMS } from "../data/items";
+import { TECHS } from "../data/techs";
 import { getEl } from "./dom";
 
 /**
@@ -21,25 +23,36 @@ export function renderCategoryTabs(activeCat: BuildingCategory): void {
 }
 
 /**
- * 渲染当前分类下的建筑卡片列表及拆除按钮选中态
+ * 渲染当前分类下的建筑卡片列表（含科技锁定标识与禁用态）及拆除按钮选中态
  */
-export function renderToolList(activeCat: BuildingCategory, selectedTool: ToolId): void {
+export function renderToolList(
+  state: GameState,
+  activeCat: BuildingCategory,
+  selectedTool: ToolId,
+): void {
   const list = getEl("tool-list");
   const items = BUILDING_LIST.filter((b) => b.cat === activeCat);
   list.innerHTML = items
     .map((b) => {
+      const unlocked = isBuildingUnlocked(state, b.id);
+      const reqName = b.requiredTech ? TECHS[b.requiredTech].name : "";
       const powerBadge =
         b.powerKw > 0
           ? `<span class="power-tag mono">⚡-${b.powerKw}kW</span>`
           : b.id === "manual_furnace"
             ? `<span class="size-tag mono">0kW</span>`
             : "";
+      const lockBadge = !unlocked ? `<span class="tool-lock-tag">🔒 需【${reqName}】</span>` : "";
       return `
-        <button data-tool="${b.id}" class="tool-card ${selectedTool === b.id ? "active" : ""}">
+        <button
+          data-tool="${b.id}"
+          ${!unlocked ? "disabled" : ""}
+          class="tool-card ${unlocked && selectedTool === b.id ? "active" : ""} ${!unlocked ? "tool-card-locked" : ""}"
+        >
           <div style="display:flex;align-items:center;gap:8px;">
             <span style="font-size:18px;">${b.icon}</span>
             <div>
-              <div class="tool-title">${b.name} <span class="size-tag mono">${b.size}</span> ${powerBadge}</div>
+              <div class="tool-title">${b.name} <span class="size-tag mono">${b.size}</span> ${powerBadge} ${lockBadge}</div>
               <div class="tool-desc">${b.desc}</div>
             </div>
           </div>
@@ -71,21 +84,34 @@ export function updateInspector(state: GameState, x: number, y: number): void {
 
   const b = BUILDINGS[m.type];
   let extra = "";
-  if (m.type === "conveyor" || m.type === "splitter") {
-    extra = `物品：${m.item ? ITEMS[m.item].name : "空"}`;
+  if (m.type === "conveyor" || m.type === "fast_conveyor" || m.type === "splitter") {
+    const spd = m.type === "fast_conveyor" ? "0.8s/格" : "1.6s/格";
+    extra = `速度 ${spd} · 物品：${m.item ? ITEMS[m.item].name : "空"}`;
   } else if (m.type === "cross_conveyor") {
     const hItem = m.cross?.horizontal.item ? ITEMS[m.cross.horizontal.item].name : "空";
     const vItem = m.cross?.vertical.item ? ITEMS[m.cross.vertical.item].name : "空";
     extra = `水平通道：<b>${hItem}</b> · 垂直通道：<b>${vItem}</b>`;
   } else if (m.type === "raw_input") {
+    const feedMode = m.feedMode ?? "infinite";
+    const rem = m.feedRemaining ?? 0;
+    const tgt = m.feedTarget ?? 0;
+    const modeLabel =
+      feedMode === "limited"
+        ? rem <= 0
+          ? `<b style="color:var(--emerald)">定量已完成 (0/${tgt})</b>`
+          : `定量剩余 <b class="mono" style="color:var(--teal-light)">${rem}/${tgt}</b>`
+        : "无限投放";
+
     if (!m.boundItem) {
-      extra = `<b style="color:var(--amber-light)">未绑定原料</b>（左键点击绑定铁矿/铜矿/煤炭）`;
+      extra = `<b style="color:var(--amber-light)">未绑定原料</b> · ${modeLabel}`;
+    } else if (feedMode === "limited" && rem <= 0) {
+      extra = `绑定：<b>${ITEMS[m.boundItem].name}</b> · ${modeLabel}（点击重设或切无限）`;
     } else {
       const stock = state.warehouse[m.boundItem] || 0;
       extra =
         stock <= 0
-          ? `<b style="color:var(--rose)">缺料暂停</b>：${ITEMS[m.boundItem].name}库存为 0（点击切换或去集市补货）`
-          : `绑定：<b>${ITEMS[m.boundItem].name}</b>（库存 ${stock}，点击切换）`;
+          ? `<b style="color:var(--rose)">缺料暂停</b>：${ITEMS[m.boundItem].name}库存为 0 · ${modeLabel}`
+          : `绑定：<b>${ITEMS[m.boundItem].name}</b>（库存 ${stock}）· ${modeLabel}`;
     }
   } else if (m.type === "manual_furnace") {
     const f = m.furnace;
@@ -131,7 +157,7 @@ export function bindSidebarEvents(handlers: {
 
   getEl("tool-list").addEventListener("click", (e) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tool]");
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
     const tool = btn.dataset.tool as ToolId | undefined;
     if (tool) handlers.onSelectTool(tool);
   });

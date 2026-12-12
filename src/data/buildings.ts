@@ -1,15 +1,18 @@
+import type { TechId } from "./techs";
+
 /**
  * 生产网格建筑分类（仓储与能源已移入独立【工坊设施】面板）
  */
 export type BuildingCategory = "io" | "belt" | "prod";
 
 /**
- * v0.4 生产网格建筑唯一标识
+ * v0.5 生产网格建筑唯一标识
  */
 export type BuildingId =
   | "raw_input"
   | "output"
   | "conveyor"
+  | "fast_conveyor"
   | "cross_conveyor"
   | "splitter"
   | "manual_furnace"
@@ -37,6 +40,10 @@ export interface BuildingDef {
   readonly powerKw: number;
   readonly icon: string;
   readonly desc: string;
+  /** 解锁所需科技（缺省表示开局默认解锁） */
+  readonly requiredTech?: TechId;
+  /** 传送带类建筑每格推进耗时（ms） */
+  readonly beltMs?: number;
   /** 原料进口从仓库拉取并吐出的间隔毫秒数 */
   readonly spawnIntervalMs?: number;
   /** 生产建筑每种输入物料的缓存上限 */
@@ -70,7 +77,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     cost: 20,
     powerKw: 0,
     icon: "📥",
-    desc: "绑定原料后从仓库扣库存并每 2.4秒 吐出 1 个；点击可切换原料",
+    desc: "绑定原料后从仓库扣库存并每 2.4秒 吐出 1 个；支持无限或定量投放",
+    requiredTech: "simple_logistics",
     spawnIntervalMs: 2400,
   },
   output: {
@@ -84,6 +92,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     powerKw: 0,
     icon: "📤",
     desc: "接收货物入库；仓库满时亮红灯拒收并堵塞产线",
+    requiredTech: "simple_logistics",
   },
   // 【传送带】
   conveyor: {
@@ -95,8 +104,24 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     baseH: 1,
     cost: 5,
     powerKw: 0,
+    beltMs: 1600,
     icon: "➡️",
     desc: "每 1.6秒 推进 1 格（支持左键拖拽连续铺设）",
+    requiredTech: "simple_logistics",
+  },
+  fast_conveyor: {
+    id: "fast_conveyor",
+    cat: "belt",
+    name: "高速传送带",
+    size: "1×1",
+    baseW: 1,
+    baseH: 1,
+    cost: 15,
+    powerKw: 0,
+    beltMs: 800,
+    icon: "⏩",
+    desc: "每 0.8秒 推进 1 格（2倍速，支持左键拖拽连续铺设）",
+    requiredTech: "precision_manufacturing",
   },
   cross_conveyor: {
     id: "cross_conveyor",
@@ -107,8 +132,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     baseH: 1,
     cost: 25,
     powerKw: 0,
+    beltMs: 1600,
     icon: "➕",
     desc: "水平/垂直双通道独立通行，物品按进入方向直线穿过不串道",
+    requiredTech: "simple_logistics",
   },
   splitter: {
     id: "splitter",
@@ -119,8 +146,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     baseH: 1,
     cost: 25,
     powerKw: 0,
+    beltMs: 1600,
     icon: "🔀",
     desc: "1进多出，轮流向非后方的可用邻格输出",
+    requiredTech: "mechanical_assembly",
   },
   // 【生产建筑】
   manual_furnace: {
@@ -146,6 +175,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     powerKw: 10,
     icon: "🔥",
     desc: "耗电 10kW；尾进头出，2.4秒/件（铁矿→铁锭，铜矿→铜锭）",
+    requiredTech: "electric_smelting",
     bufferLimit: 4,
   },
   assembler: {
@@ -159,6 +189,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     powerKw: 15,
     icon: "🔧",
     desc: "耗电 15kW；尾进头出，3.6秒/件（铁锭→铁齿轮，铜锭→铜线）",
+    requiredTech: "mechanical_assembly",
     bufferLimit: 4,
   },
   precision_workshop: {
@@ -172,6 +203,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     powerKw: 30,
     icon: "🕰️",
     desc: "耗电 30kW；双口进料（1铁齿轮+1铜线），4.8秒/件，产出精密机械",
+    requiredTech: "precision_manufacturing",
     bufferLimit: 4,
   },
 };

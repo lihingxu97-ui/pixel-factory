@@ -9,16 +9,16 @@ export const GRID_H = 10;
 export const TILE_SIZE = 44;
 
 /**
- * 模拟与经济周期常量
+ * 模拟与经济周期常量（外置每月秒数，默认 60 秒）
  */
-export const MONTH_SEC = 40;
+export const SECONDS_PER_MONTH = 60;
 export const TICK_INTERVAL_MS = 100;
 export const BASE_BELT_MS = 1600;
-export const FAST_BELT_MS = 1120;
+export const FAST_CONVEYOR_MS = 800;
 export const PRODUCTION_WINDOW_MS = 60000;
 
 /**
- * 初始数值、初始库存、全局仓库与科技加成参数
+ * 初始数值、初始库存与全局仓库参数
  */
 export const INITIAL_GOLD = 500;
 export const INITIAL_WAREHOUSE_STOCK: Readonly<Partial<Record<ItemId, number>>> = {
@@ -26,8 +26,6 @@ export const INITIAL_WAREHOUSE_STOCK: Readonly<Partial<Record<ItemId, number>>> 
   coal: 10,
 };
 export const BASE_WAREHOUSE_CAP = 30;
-export const BASE_CAP_TECH_BONUS = 30;
-export const PRICE_UP_MULT = 1.2;
 export const MACHINE_BUFFER_LIMIT = 4;
 
 /**
@@ -92,7 +90,7 @@ export interface StarterBuildingEntry {
 }
 
 /**
- * v0.4 开局起步配置：放置 1 座 1×1 手动土炉，配合初始 500G、15 铁矿、10 煤炭立即开局
+ * v0.5 开局起步配置：仅放置 1 座已解锁的 1×1 手动土炉，配合初始 500G、15 铁矿、10 煤炭开局
  */
 export const STARTER_LINE: readonly StarterBuildingEntry[] = [
   { type: "manual_furnace", mx: 3, my: 4, dir: 1 },

@@ -1,21 +1,7 @@
-import {
-  BASE_BELT_MS,
-  BASE_CAP_TECH_BONUS,
-  BASE_WAREHOUSE_CAP,
-  FAST_BELT_MS,
-  PRICE_UP_MULT,
-} from "../data/config";
+import type { BuildingId } from "../data/buildings";
+import { BASE_BELT_MS, BASE_WAREHOUSE_CAP, FAST_CONVEYOR_MS } from "../data/config";
 import { ITEM_LIST, ITEMS, type ItemId, type RawItemId } from "../data/items";
-import {
-  CONTRACTS,
-  PLOTS,
-  SIMPLE_MARKET_BUY,
-  SIMPLE_MARKET_SELL,
-  TECHS,
-  type ContractId,
-  type PlotId,
-  type TechId,
-} from "../data/market";
+import { CONTRACTS, MARKET_RAW_BUY, PLOTS, type ContractId, type PlotId } from "../data/market";
 import {
   NPC_CHAT_AFFECTION,
   NPC_GIFTS,
@@ -24,7 +10,15 @@ import {
   type NpcGiftConfig,
   type NpcLine,
 } from "../data/npc";
+import type { TechId } from "../data/techs";
 import { getStorageFacilityCapBonus, getStorageFacilityCount } from "./facilities";
+import {
+  getProductPriceMult,
+  getStorageTechCapBonus,
+  isContractsUnlocked,
+  isMarketRawBuyUnlocked,
+  isRealEstateUnlocked,
+} from "./research";
 import type { GameNotification, GameState } from "./types";
 
 /**
@@ -35,18 +29,17 @@ export function getWarehouseUsed(state: GameState): number {
 }
 
 /**
- * 统计工坊设施仓储区已建造的基础仓库数量
+ * 统计工坊设施仓储区已建造的仓库数量
  */
 export function getWarehouseCount(state: GameState): number {
   return getStorageFacilityCount(state);
 }
 
 /**
- * 计算当前全局仓库上限（基础容量 + 科技加成 + 工坊设施基础仓库加成）
+ * 计算当前全局仓库上限（基础容量 + 仓储扩容科技 + 工坊设施仓库加成）
  */
 export function getWarehouseCap(state: GameState): number {
-  const techBonus = state.techs.base_cap ? BASE_CAP_TECH_BONUS : 0;
-  return BASE_WAREHOUSE_CAP + techBonus + getStorageFacilityCapBonus(state);
+  return BASE_WAREHOUSE_CAP + getStorageTechCapBonus(state) + getStorageFacilityCapBonus(state);
 }
 
 /**
@@ -57,44 +50,36 @@ export function isWarehouseFull(state: GameState): boolean {
 }
 
 /**
- * 计算指定物品的当前市场售出单价（含品牌溢价科技）
+ * 计算指定物品的当前市场售出单价（精益管理仅对成品提供 +15% 售价加成）
  */
 export function getItemPrice(state: GameState, id: ItemId): number {
-  const mult = state.techs.price_up ? PRICE_UP_MULT : 1;
-  return Math.round(ITEMS[id].price * mult);
+  const def = ITEMS[id];
+  const mult = def.type === "product" ? getProductPriceMult(state) : 1;
+  return Math.round(def.price * mult);
 }
 
-/**
- * 计算简易集市成品卖出单价（含品牌溢价科技）
- */
-export function getSimpleMarketSellPrice(
-  state: GameState,
-  id: Extract<ItemId, "iron_ingot" | "gear">,
-): number {
-  const entry = SIMPLE_MARKET_SELL.find((item) => item.itemId === id);
-  if (!entry) return getItemPrice(state, id);
-  const mult = state.techs.price_up ? PRICE_UP_MULT : 1;
-  return Math.round(entry.sellPrice * mult);
-}
-
-export type BuySimpleMarketResult =
+export type BuyRawMaterialResult =
   | { readonly ok: true; readonly qty: number; readonly cost: number }
   | {
       readonly ok: false;
-      readonly reason: "invalid_item" | "warehouse_full" | "insufficient_gold";
+      readonly reason: "invalid_item" | "locked" | "warehouse_full" | "insufficient_gold";
+      readonly requiredTech?: TechId;
     };
 
 /**
- * 在【简易集市】买入原料（受全局仓库容量上限与资金限制）
+ * 在主【交易区】采购基础原料（校验科技解锁、仓库剩余容量与资金）
  */
-export function buySimpleMarketItem(
+export function buyRawMaterial(
   state: GameState,
   itemId: RawItemId,
   requestedQty: number,
-): BuySimpleMarketResult {
-  const entry = SIMPLE_MARKET_BUY.find((item) => item.itemId === itemId);
+): BuyRawMaterialResult {
+  const entry = MARKET_RAW_BUY.find((item) => item.itemId === itemId);
   if (!entry || requestedQty <= 0) {
     return { ok: false, reason: "invalid_item" };
+  }
+  if (!isMarketRawBuyUnlocked(state, itemId)) {
+    return { ok: false, reason: "locked", requiredTech: entry.requiredTech };
   }
 
   const space = Math.max(0, getWarehouseCap(state) - getWarehouseUsed(state));
@@ -115,31 +100,10 @@ export function buySimpleMarketItem(
 }
 
 /**
- * 在【简易集市】卖出成品，返回实际卖出件数与金币收入
+ * 计算指定类型传送带的每格推进耗时（毫秒）
  */
-export function sellSimpleMarketItem(
-  state: GameState,
-  itemId: Extract<ItemId, "iron_ingot" | "gear">,
-  requestedQty: number,
-): { readonly qty: number; readonly earn: number } {
-  const available = state.warehouse[itemId] || 0;
-  const qty = Math.min(available, Math.max(0, requestedQty));
-  if (qty <= 0) return { qty: 0, earn: 0 };
-
-  const earn = qty * getSimpleMarketSellPrice(state, itemId);
-  state.warehouse[itemId] = available - qty;
-  state.gold += earn;
-  if (itemId === "iron_ingot") {
-    state.stats.soldIngot = true;
-  }
-  return { qty, earn };
-}
-
-/**
- * 计算当前简易传送带的每格推进耗时（毫秒）
- */
-export function getBeltMs(state: GameState): number {
-  return state.techs.fast_belt ? FAST_BELT_MS : BASE_BELT_MS;
+export function getBeltMs(type?: BuildingId): number {
+  return type === "fast_conveyor" ? FAST_CONVEYOR_MS : BASE_BELT_MS;
 }
 
 /**
@@ -181,13 +145,16 @@ export function sellAllItems(state: GameState): { readonly earn: number } {
 }
 
 /**
- * 签署或终止月度大宗订单
+ * 签署或终止月度大宗订单（受【大宗合约】科技解锁限制）
  */
 export function toggleContract(
   state: GameState,
   id: ContractId,
   active: boolean,
 ): GameNotification | null {
+  if (!isContractsUnlocked(state)) {
+    return { message: "🔒 请先在【研究所】研发【大宗合约】解锁订单交易区", level: "rose" };
+  }
   const exists = CONTRACTS.some((contract) => contract.id === id);
   if (!exists) return null;
 
@@ -198,27 +165,18 @@ export function toggleContract(
 }
 
 /**
- * 一次性买断区域矿场地产
+ * 一次性买断区域矿场地产（受【地产收购】科技解锁限制）
  */
 export function buyPlot(state: GameState, id: PlotId): GameNotification | null {
+  if (!isRealEstateUnlocked(state)) {
+    return { message: "🔒 请先在【研究所】研发【地产收购】解锁地产交易区", level: "rose" };
+  }
   const plot = PLOTS.find((entry) => entry.id === id);
   if (!plot || state.plots[id] || state.gold < plot.cost) return null;
 
   state.gold -= plot.cost;
   state.plots[id] = true;
   return { message: `🗺️ 已买断【${plot.name}】！`, level: "amber" };
-}
-
-/**
- * 研发研究所技术项
- */
-export function buyTech(state: GameState, id: TechId): GameNotification | null {
-  const tech = TECHS.find((entry) => entry.id === id);
-  if (!tech || state.techs[id] || state.gold < tech.cost) return null;
-
-  state.gold -= tech.cost;
-  state.techs[id] = true;
-  return { message: `🔬 研发成功：【${tech.name}】`, level: "teal" };
 }
 
 /**
@@ -236,14 +194,22 @@ export function getNpcLevelInfo(affection: number): {
   return { lv, goal, pct };
 }
 
+export type NpcChatResult =
+  | { readonly ok: true; readonly line: NpcLine }
+  | { readonly ok: false; readonly reason: "monthly_cooldown" };
+
 /**
- * 执行一次 NPC 日常闲聊，返回本次台词并增加好感度
+ * 执行一次 NPC 日常闲聊（每月限 1 次，跨月刷新），返回本次台词并增加好感度
  */
-export function npcChatAction(state: GameState): NpcLine {
+export function npcChatAction(state: GameState): NpcChatResult {
+  if (state.npc.chattedThisMonth) {
+    return { ok: false, reason: "monthly_cooldown" };
+  }
   const line = NPC_LINES[state.npc.chatIdx % NPC_LINES.length];
   state.npc.chatIdx += 1;
   state.npc.affection += NPC_CHAT_AFFECTION;
-  return line;
+  state.npc.chattedThisMonth = true;
+  return { ok: true, line };
 }
 
 /**

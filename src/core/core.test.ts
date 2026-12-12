@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   BASE_BELT_MS,
@@ -9,6 +9,7 @@ import {
   MANUAL_FURNACE_CONFIG,
   SECONDS_PER_MONTH,
 } from "../data/config";
+import { NPC_PORTRAITS } from "../data/npc";
 import { TECH_LIST, TECHS } from "../data/techs";
 import { buildFacility, getFacilitySlotLimit, removeFacility, upgradeFacility } from "./facilities";
 import {
@@ -476,6 +477,16 @@ describe("pixel-factory v0.5 core pure logic", () => {
       goal: 30,
       pct: (15 / 30) * 100,
     });
+  });
+
+  it("externalizes NPC portrait relative paths for GitHub Pages and verifies assets exist on disk", () => {
+    const repoRoot = join(import.meta.dir, "..", "..");
+    expect(Object.keys(NPC_PORTRAITS).sort()).toEqual(["happy", "normal", "thinking"]);
+    for (const relPath of Object.values(NPC_PORTRAITS)) {
+      expect(relPath.startsWith("./assets/portraits/")).toBe(true);
+      expect(relPath.startsWith("/")).toBe(false);
+      expect(existsSync(join(repoRoot, relPath))).toBe(true);
+    }
   });
 
   it("enforces architectural boundary: src/core contains zero DOM/Canvas or render/ui imports", () => {

@@ -116,6 +116,9 @@ function switchTab(tab: TabId): void {
   } else {
     renderController.stop();
     updateStatusBadge(isPaused, activeTab);
+    if (tab === "social") {
+      social.onEnterSocial(state);
+    }
     refreshActiveTab();
     if (tab === "research") {
       requestAnimationFrame(() => redrawTechTreeLines(state));
@@ -442,11 +445,15 @@ social.bindEvents({
     const res = npcChatAction(state);
     if (!res.ok) {
       showToast("☕ 本月日常闲聊次数已用完，请等待跨月后刷新", "amber");
+      social.onEnterSocial(state);
       social.renderSocial(state);
       return;
     }
     social.say(res.line.text, res.line.expr);
     social.renderSocial(state);
+  },
+  onMarketTip: () => {
+    social.showMarketTip();
   },
   onGift: (itemId) => {
     const res = npcGiftAction(state, itemId);

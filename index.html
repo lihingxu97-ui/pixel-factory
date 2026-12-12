@@ -631,103 +631,19 @@
                 </div>
               </div>
 
-              <!-- 高精度 SVG 矢量立绘（微笑/开心/惊讶 3种表情） -->
-              <div style="width: 220px; height: 235px">
-                <svg
-                  viewBox="0 0 240 260"
-                  style="
-                    width: 100%;
-                    height: 100%;
-                    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
-                  "
-                >
-                  <defs>
-                    <linearGradient id="bgAura" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22" />
-                      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.05" />
-                    </linearGradient>
-                    <linearGradient id="hairG" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stop-color="#2c3558" />
-                      <stop offset="100%" stop-color="#15192b" />
-                    </linearGradient>
-                  </defs>
-                  <circle cx="120" cy="130" r="95" fill="url(#bgAura)" />
-                  <path
-                    d="M60 95 C52 152, 60 198, 75 215 L165 215 C180 198, 188 152, 180 95 C172 46, 68 46, 60 95 Z"
-                    fill="url(#hairG)"
-                  />
-                  <path
-                    d="M50 260 C54 204, 82 186, 120 186 C158 186, 186 204, 190 260 Z"
-                    fill="#f8fafc"
-                  />
-                  <path d="M74 192 L120 234 L166 192 L182 260 L58 260 Z" fill="#0f766e" />
-                  <path
-                    d="M110 198 L120 207 L130 198 L128 213 L120 208 L112 213 Z"
-                    fill="#f59e0b"
-                  />
-                  <rect x="108" y="162" width="24" height="28" rx="8" fill="#fde2c8" />
-                  <path
-                    d="M76 105 C76 68, 164 68, 164 105 C164 148, 146 172, 120 172 C94 172, 76 148, 76 105 Z"
-                    fill="#fde2c8"
-                  />
-                  <ellipse cx="93" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3" />
-                  <ellipse cx="147" cy="135" rx="9" ry="4.5" fill="#fb7185" opacity="0.3" />
-
-                  <g id="expr-smile">
-                    <ellipse cx="99" cy="120" rx="6" ry="7" fill="#1e293b" />
-                    <circle cx="97" cy="117" r="2.2" fill="#fff" />
-                    <ellipse cx="141" cy="120" rx="6" ry="7" fill="#1e293b" />
-                    <circle cx="139" cy="117" r="2.2" fill="#fff" />
-                    <path
-                      d="M112 146 Q120 153 128 146"
-                      stroke="#b45309"
-                      stroke-width="2.5"
-                      fill="none"
-                      stroke-linecap="round"
-                    />
-                  </g>
-                  <g id="expr-happy" class="hidden">
-                    <path
-                      d="M92 121 Q99 113 106 121"
-                      stroke="#1e293b"
-                      stroke-width="3"
-                      fill="none"
-                      stroke-linecap="round"
-                    />
-                    <path
-                      d="M134 121 Q141 113 148 121"
-                      stroke="#1e293b"
-                      stroke-width="3"
-                      fill="none"
-                      stroke-linecap="round"
-                    />
-                    <path d="M109 144 Q120 158 131 144 Z" fill="#f43f5e" opacity="0.85" />
-                  </g>
-                  <g id="expr-surprised" class="hidden">
-                    <circle cx="99" cy="119" r="7.5" fill="#1e293b" />
-                    <circle cx="97" cy="116" r="2.5" fill="#fff" />
-                    <circle cx="141" cy="119" r="7.5" fill="#1e293b" />
-                    <circle cx="139" cy="116" r="2.5" fill="#fff" />
-                    <ellipse cx="120" cy="148" rx="5" ry="6" fill="#be123c" opacity="0.85" />
-                  </g>
-
-                  <g stroke="#f59e0b" stroke-width="2.2" fill="rgba(255,255,255,0.12)">
-                    <circle cx="99" cy="120" r="14" />
-                    <circle cx="141" cy="120" r="14" />
-                    <line x1="113" y1="120" x2="127" y2="120" />
-                  </g>
-                  <path
-                    d="M68 104 C72 60, 168 60, 172 104 C162 84, 150 82, 142 98 C134 78, 118 76, 108 98 C98 80, 82 82, 68 104 Z"
-                    fill="url(#hairG)"
-                  />
-                  <path d="M66 76 C75 44, 165 42, 176 74 C156 66, 86 66, 66 76 Z" fill="#0f766e" />
-                  <circle cx="120" cy="46" r="4.5" fill="#f59e0b" />
-                </svg>
+              <!-- 林溪透明底立绘展示区（路径由 src/data/npc.ts 外置配置注入） -->
+              <div class="portrait-stage">
+                <img
+                  id="npc-portrait"
+                  class="npc-portrait"
+                  alt="商会代表林溪立绘"
+                  draggable="false"
+                />
               </div>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 12px">
-              <div class="dialogue-box">
+              <div class="dialogue-box" style="flex: 1">
                 <div>
                   <div
                     style="
@@ -758,6 +674,7 @@
               <div class="card">
                 <div style="display: flex; flex-wrap: wrap; gap: 8px">
                   <button id="btn-npc-chat" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
+                  <button id="btn-npc-tip" class="btn">📊 询问行情提示</button>
                   <button id="btn-gift-gear" data-gift="gear" class="btn btn-amber">
                     ⚙️ 赠送 2×齿轮 (+15 好感)
                   </button>

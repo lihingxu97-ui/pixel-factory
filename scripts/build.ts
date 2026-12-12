@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
 
 rmSync("dist", { recursive: true, force: true });
 mkdirSync("dist", { recursive: true });
@@ -27,6 +27,12 @@ const outputs = [
   "dist/index.html",
   "dist/style.css",
 ];
+
+if (existsSync("assets")) {
+  cpSync("assets", "dist/assets", { recursive: true });
+  outputs.push("dist/assets/");
+}
+
 console.log("Built Pixel Factory:");
 for (const outputPath of outputs) {
   console.log(`  - ${outputPath}`);

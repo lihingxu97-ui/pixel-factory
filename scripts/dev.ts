@@ -50,6 +50,29 @@ const server = Bun.serve({
       });
     }
 
+    if (pathname.startsWith("/assets/")) {
+      let decodedPath = "";
+      try {
+        decodedPath = decodeURIComponent(pathname);
+      } catch {
+        return new Response("Bad Request", { status: 400 });
+      }
+      const segments = decodedPath.split("/").filter(Boolean);
+      if (segments.includes("..")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      const filePath = decodedPath.slice(1);
+      const file = Bun.file(filePath);
+      if (await file.exists()) {
+        return new Response(file, {
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+            "Cache-Control": "public, max-age=60",
+          },
+        });
+      }
+    }
+
     return new Response("Not Found", { status: 404 });
   },
 });

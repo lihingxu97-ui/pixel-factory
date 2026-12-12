@@ -9,7 +9,7 @@ import {
   MANUAL_FURNACE_CONFIG,
   SECONDS_PER_MONTH,
 } from "../data/config";
-import { NPC_PORTRAITS } from "../data/npc";
+import { NPC_PORTRAITS, NPC_PROFILE_LIST, SCENE_BACKGROUNDS } from "../data/npc";
 import { TECH_LIST, TECHS } from "../data/techs";
 import { buildFacility, getFacilitySlotLimit, removeFacility, upgradeFacility } from "./facilities";
 import {
@@ -479,13 +479,32 @@ describe("pixel-factory v0.5 core pure logic", () => {
     });
   });
 
-  it("externalizes NPC portrait relative paths for GitHub Pages and verifies assets exist on disk", () => {
+  it("externalizes all 3 NPC profiles and 3 scene backgrounds with relative GitHub Pages paths existing on disk", () => {
     const repoRoot = join(import.meta.dir, "..", "..");
+    expect(NPC_PROFILE_LIST.map((p) => p.id).sort()).toEqual(["linxi", "lu", "shen"]);
+    expect(Object.keys(SCENE_BACKGROUNDS).sort()).toEqual(["market", "research", "social"]);
     expect(Object.keys(NPC_PORTRAITS).sort()).toEqual(["happy", "normal", "thinking"]);
-    for (const relPath of Object.values(NPC_PORTRAITS)) {
-      expect(relPath.startsWith("./assets/portraits/")).toBe(true);
-      expect(relPath.startsWith("/")).toBe(false);
-      expect(existsSync(join(repoRoot, relPath))).toBe(true);
+
+    for (const bgPath of Object.values(SCENE_BACKGROUNDS)) {
+      expect(bgPath.startsWith("./assets/backgrounds/")).toBe(true);
+      expect(bgPath.startsWith("/")).toBe(false);
+      expect(existsSync(join(repoRoot, bgPath))).toBe(true);
+    }
+
+    for (const profile of NPC_PROFILE_LIST) {
+      expect(profile.name.length).toBeGreaterThan(0);
+      expect(profile.title.length).toBeGreaterThan(0);
+      expect(profile.defaultLine.length).toBeGreaterThan(0);
+      expect(profile.happyLines.length).toBeGreaterThan(0);
+      expect(profile.thinkingLines.length).toBeGreaterThan(0);
+      expect(profile.background).toBe(SCENE_BACKGROUNDS[profile.zone]);
+      expect(Object.keys(profile.portraits).sort()).toEqual(["happy", "normal", "thinking"]);
+
+      for (const relPath of Object.values(profile.portraits)) {
+        expect(relPath.startsWith("./assets/portraits/")).toBe(true);
+        expect(relPath.startsWith("/")).toBe(false);
+        expect(existsSync(join(repoRoot, relPath))).toBe(true);
+      }
     }
   });
 

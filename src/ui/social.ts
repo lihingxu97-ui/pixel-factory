@@ -1,15 +1,10 @@
 import type { GameState } from "../core/types";
 import { getNpcLevelInfo } from "../core/warehouse";
 import { NPC_TYPEWRITER_MS, SECONDS_PER_MONTH } from "../data/config";
-import {
-  NPC_GIFTS,
-  NPC_GREETING,
-  NPC_MARKET_TIPS,
-  NPC_PORTRAITS,
-  type NpcExpression,
-  type NpcGiftConfig,
-} from "../data/npc";
+import { NPC_GIFTS, NPC_PROFILES, type NpcExpression, type NpcGiftConfig } from "../data/npc";
 import { getEl } from "./dom";
+
+const LINXI_PROFILE = NPC_PROFILES.linxi;
 
 /**
  * 商会客厅 NPC 对话与立绘表情控制器
@@ -28,7 +23,7 @@ export interface SocialController {
 }
 
 /**
- * 创建商会代表林溪 UI 控制器（外置立绘路径注入、表情切换与按月冷却闲聊按钮）
+ * 创建商会代表林溪 UI 控制器（外置立绘/背景路径注入、表情切换与按月冷却闲聊按钮）
  */
 export function createSocialController(): SocialController {
   let typeTimer: ReturnType<typeof setInterval> | null = null;
@@ -37,24 +32,33 @@ export function createSocialController(): SocialController {
   let tipIdx = 0;
   let wasOnCooldown = false;
 
-  const preloadedPortraits: HTMLImageElement[] = [];
+  const preloadedAssets: HTMLImageElement[] = [];
   let hasPreloaded = false;
 
-  // 延迟预加载三种立绘并保留引用，避免启动时并发拉取且确保切换表情无闪烁
+  // 注入商会客厅外置场景背景与角色档案文案
+  const initSceneVisuals = (): void => {
+    const viewEl = getEl("view-social");
+    viewEl.style.setProperty("--scene-bg", `url("${LINXI_PROFILE.background}")`);
+    getEl("npc-social-title").textContent = LINXI_PROFILE.title;
+    getEl("npc-social-name").textContent = LINXI_PROFILE.name;
+    getEl("npc-social-en").textContent = LINXI_PROFILE.englishName;
+  };
+
+  // 延迟预加载三种立绘与客厅背景并保留引用，避免启动时并发拉取且确保切换表情无闪烁
   const preloadPortraitsOnce = (): void => {
     if (hasPreloaded) return;
     hasPreloaded = true;
-    for (const url of Object.values(NPC_PORTRAITS)) {
+    for (const url of [LINXI_PROFILE.background, ...Object.values(LINXI_PROFILE.portraits)]) {
       const preloader = new Image();
       preloader.decoding = "async";
       preloader.src = url;
-      preloadedPortraits.push(preloader);
+      preloadedAssets.push(preloader);
     }
   };
 
   const setExpr = (expr: NpcExpression): void => {
     const img = getEl<HTMLImageElement>("npc-portrait");
-    const nextSrc = NPC_PORTRAITS[expr];
+    const nextSrc = LINXI_PROFILE.portraits[expr];
     if (currentExpr !== expr || !img.getAttribute("src")) {
       currentExpr = expr;
       img.src = nextSrc;
@@ -80,12 +84,14 @@ export function createSocialController(): SocialController {
     }, NPC_TYPEWRITER_MS);
   };
 
+  initSceneVisuals();
   setExpr("normal");
 
   return {
     say,
     showMarketTip(): void {
-      const tip = NPC_MARKET_TIPS[tipIdx % NPC_MARKET_TIPS.length];
+      const tips = LINXI_PROFILE.thinkingLines;
+      const tip = tips[tipIdx % tips.length];
       tipIdx += 1;
       say(tip, "thinking");
     },
@@ -120,7 +126,7 @@ export function createSocialController(): SocialController {
         (state.warehouse.precision_mech || 0) < NPC_GIFTS.precision_mech.need;
 
       if (!hasStartedDialogue) {
-        say(NPC_GREETING.text, state.npc.chattedThisMonth ? "thinking" : NPC_GREETING.expr);
+        say(LINXI_PROFILE.defaultLine, state.npc.chattedThisMonth ? "thinking" : "normal");
       } else if (wasOnCooldown && !state.npc.chattedThisMonth) {
         setExpr("normal");
       }

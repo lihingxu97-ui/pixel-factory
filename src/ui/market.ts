@@ -3,8 +3,11 @@ import type { GameState } from "../core/types";
 import { getItemPrice, getWarehouseCap, getWarehouseUsed } from "../core/warehouse";
 import { ITEM_LIST, ITEMS, type ItemId, type RawItemId } from "../data/items";
 import { MARKET_RAW_BUY, type MarketRawBuyDef } from "../data/market";
+import { NPC_PROFILES, type NpcExpression } from "../data/npc";
 import { TECHS } from "../data/techs";
 import { getEl } from "./dom";
+
+const LU_PROFILE = NPC_PROFILES.lu;
 
 interface BuyCardRefs {
   readonly entry: MarketRawBuyDef;
@@ -30,6 +33,110 @@ let cachedBuyList: HTMLElement | null = null;
 let cachedBuyCards: BuyCardRefs[] = [];
 let cachedTbody: HTMLElement | null = null;
 let cachedRows: MarketRowRefs[] = [];
+
+let marketNpcInitialized = false;
+let marketPreloaded = false;
+let marketNpcExpr: NpcExpression = "normal";
+let happyIdx = 0;
+let thinkingIdx = 0;
+const preloadedMarketAssets: HTMLImageElement[] = [];
+
+function preloadMarketAssetsOnce(): void {
+  if (marketPreloaded) return;
+  marketPreloaded = true;
+  for (const url of [LU_PROFILE.background, ...Object.values(LU_PROFILE.portraits)]) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    preloadedMarketAssets.push(img);
+  }
+}
+
+function setMarketNpcState(expr: NpcExpression, moodLabel: string, line: string): void {
+  const img = getEl<HTMLImageElement>("market-npc-portrait");
+  const nextSrc = LU_PROFILE.portraits[expr];
+  if (marketNpcExpr !== expr || !img.getAttribute("src")) {
+    marketNpcExpr = expr;
+    img.src = nextSrc;
+  }
+
+  const moodEl = getEl("market-npc-mood");
+  moodEl.className = `slot-badge mono npc-mood-${expr}`;
+  moodEl.textContent = moodLabel;
+
+  getEl("market-npc-line").textContent = line;
+}
+
+/**
+ * 初始化【交易区】背景图与掌柜陆怀安档案，严禁在 HTML 硬编码路径
+ */
+export function initMarketScene(): void {
+  if (marketNpcInitialized) return;
+  marketNpcInitialized = true;
+  getEl("view-market").style.setProperty("--scene-bg", `url("${LU_PROFILE.background}")`);
+  getEl("market-npc-title").textContent = LU_PROFILE.title;
+  getEl("market-npc-name").textContent = LU_PROFILE.name;
+  getEl("market-npc-en").textContent = LU_PROFILE.englishName;
+  setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
+}
+
+/**
+ * 切入【交易区】时触发资源预加载并恢复常规迎客表情
+ */
+export function onEnterMarket(): void {
+  initMarketScene();
+  preloadMarketAssetsOnce();
+  setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
+}
+
+/**
+ * 交易成功回调：切换陆怀安为开心表情并刷新一句成交台词
+ */
+export function onMarketTradeSuccess(kind: "buy" | "sell" | "sell_all", summary: string): void {
+  initMarketScene();
+  const line = LU_PROFILE.happyLines[happyIdx % LU_PROFILE.happyLines.length];
+  happyIdx += 1;
+  const mood = kind === "buy" ? "采购成交" : "售出成交";
+  setMarketNpcState("happy", mood, `【${summary}】${line}`);
+}
+
+/**
+ * 金币或库存不足无法交易回调：切换陆怀安为思考表情并提示原因
+ */
+export function onMarketTradeBlocked(
+  reason:
+    "insufficient_gold" | "warehouse_full" | "insufficient_stock" | "empty_warehouse" | "locked",
+  detail?: string,
+): void {
+  initMarketScene();
+  const tip = LU_PROFILE.thinkingLines[thinkingIdx % LU_PROFILE.thinkingLines.length];
+  thinkingIdx += 1;
+
+  let prefix = "";
+  if (reason === "insufficient_gold") {
+    prefix = detail ? `采购【${detail}】失败：资金不足。` : "资金不足。";
+  } else if (reason === "warehouse_full") {
+    prefix = detail ? `采购【${detail}】失败：全局仓库已满。` : "全局仓库已满。";
+  } else if (reason === "insufficient_stock") {
+    prefix = detail ? `【${detail}】库存不足，无法出售。` : "库存不足，无法出售。";
+  } else if (reason === "empty_warehouse") {
+    prefix = "仓库当前空空如也，暂无货物可清仓。";
+  } else {
+    prefix = detail ? `【${detail}】尚未解锁。` : "该物资尚未解锁。";
+  }
+
+  setMarketNpcState("thinking", "无法成交", `${prefix}${tip}`);
+}
+
+/**
+ * 重置游戏时恢复陆怀安初始状态
+ */
+export function resetMarketNpc(): void {
+  happyIdx = 0;
+  thinkingIdx = 0;
+  initMarketScene();
+  setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
+}
 
 function ensureBuyCardsMounted(container: HTMLElement): BuyCardRefs[] {
   if (cachedBuyList === container && container.childElementCount === MARKET_RAW_BUY.length) {
@@ -159,7 +266,7 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
 
     const btnAll = document.createElement("button");
     btnAll.dataset.sellItem = it.id;
-    btnAll.dataset.sellQty = "0";
+    btnAll.dataset.sellQty = "1";
     btnAll.className = "btn btn-sm btn-amber";
     btnAll.textContent = "全卖";
 
@@ -174,7 +281,7 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
 }
 
 /**
- * 渲染统一【交易区】：上方基础原料采购 + 下方现货出售表格（均使用就地节点更新）
+ * 渲染统一【交易区】：上方基础原料采购 + 下方现货出售表格（均使用就地节点更新；不足时置淡但保留点击以触发掌柜提示）
  */
 export function renderMarket(state: GameState): void {
   const space = Math.max(0, getWarehouseCap(state) - getWarehouseUsed(state));
@@ -188,15 +295,19 @@ export function renderMarket(state: GameState): void {
     const stock = state.warehouse[card.entry.itemId] || 0;
     const maxAfford = Math.floor(state.gold / card.entry.buyPrice);
     const maxBuy = Math.min(space, maxAfford);
+    const cantBuyOne = unlocked && maxBuy < 1;
 
     card.stockEl.textContent = String(stock);
     card.card.classList.toggle("tool-card-locked", !unlocked);
     card.lockEl.classList.toggle("hidden", unlocked);
     card.actionsEl.classList.toggle("hidden", !unlocked);
 
-    card.btn1.disabled = !unlocked || maxBuy < 1;
-    card.btn5.disabled = !unlocked || maxBuy < 1;
-    card.btnMax.disabled = !unlocked || maxBuy < 1;
+    card.btn1.disabled = !unlocked;
+    card.btn5.disabled = !unlocked;
+    card.btnMax.disabled = !unlocked;
+    card.btn1.classList.toggle("btn-unaffordable", cantBuyOne);
+    card.btn5.classList.toggle("btn-unaffordable", cantBuyOne);
+    card.btnMax.classList.toggle("btn-unaffordable", cantBuyOne);
     card.btnMax.dataset.buyQty = String(Math.max(1, maxBuy));
     card.btnMax.textContent = `买满(${maxBuy})`;
   }
@@ -207,10 +318,13 @@ export function renderMarket(state: GameState): void {
     const price = getItemPrice(state, row.id);
     row.qtyEl.textContent = String(qty);
     row.priceEl.textContent = `${price}G`;
-    row.btn1.disabled = qty < 1;
-    row.btn10.disabled = qty < 10;
-    row.btnAll.disabled = qty <= 0;
-    row.btnAll.dataset.sellQty = String(qty);
+    row.btn1.disabled = false;
+    row.btn10.disabled = false;
+    row.btnAll.disabled = false;
+    row.btn1.classList.toggle("btn-unaffordable", qty < 1);
+    row.btn10.classList.toggle("btn-unaffordable", qty < 10);
+    row.btnAll.classList.toggle("btn-unaffordable", qty <= 0);
+    row.btnAll.dataset.sellQty = String(Math.max(1, qty));
   }
 }
 

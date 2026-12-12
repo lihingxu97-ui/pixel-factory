@@ -45,8 +45,25 @@ import {
   updateSpeedButton,
   updateStatusBadge,
 } from "./ui/hud";
-import { bindMarketEvents, renderMarket } from "./ui/market";
-import { bindResearchEvents, redrawTechTreeLines, renderResearch } from "./ui/research";
+import {
+  bindMarketEvents,
+  initMarketScene,
+  onEnterMarket,
+  onMarketTradeBlocked,
+  onMarketTradeSuccess,
+  renderMarket,
+  resetMarketNpc,
+} from "./ui/market";
+import {
+  bindResearchEvents,
+  initResearchScene,
+  onEnterResearch,
+  onResearchCompleted,
+  onResearchStarted,
+  redrawTechTreeLines,
+  renderResearch,
+  resetResearchNpc,
+} from "./ui/research";
 import {
   bindSidebarEvents,
   renderCategoryTabs,
@@ -116,7 +133,11 @@ function switchTab(tab: TabId): void {
   } else {
     renderController.stop();
     updateStatusBadge(isPaused, activeTab);
-    if (tab === "social") {
+    if (tab === "market") {
+      onEnterMarket();
+    } else if (tab === "research") {
+      onEnterResearch(state, isPaused);
+    } else if (tab === "social") {
       social.onEnterSocial(state);
     }
     refreshActiveTab();
@@ -241,6 +262,8 @@ function openResetModal(): void {
     refreshActiveTab();
     updateStatusBadge(isPaused, activeTab);
     social.resetDialogue();
+    resetMarketNpc();
+    resetResearchNpc();
   });
 }
 
@@ -370,34 +393,45 @@ bindMarketEvents({
     const res = buyRawMaterial(state, itemId, count);
     if (res.ok) {
       showToast(`🛒 购入 ${res.qty} × ${ITEMS[itemId].name}（-${res.cost}G）`, "teal");
+      onMarketTradeSuccess("buy", `购入 ${res.qty}×${ITEMS[itemId].name}（-${res.cost}G）`);
       updateHUD(state, isPaused);
       renderMarket(state);
       refreshOverlays();
     } else if (res.reason === "locked") {
       const reqName = res.requiredTech ? TECHS[res.requiredTech].name : "机械组装";
       showToast(`🔒 尚未解锁采购，请先研发【${reqName}】`, "rose");
+      onMarketTradeBlocked("locked", ITEMS[itemId].name);
     } else if (res.reason === "warehouse_full") {
       showToast("全局仓库已满，无法继续购入！", "rose");
+      onMarketTradeBlocked("warehouse_full", ITEMS[itemId].name);
     } else if (res.reason === "insufficient_gold") {
       showToast("资金不足，无法购入！", "rose");
+      onMarketTradeBlocked("insufficient_gold", ITEMS[itemId].name);
     }
   },
   onSellItem: (itemId, count) => {
-    if (sellItem(state, itemId, count) > 0) {
+    const earned = sellItem(state, itemId, count);
+    if (earned > 0) {
+      onMarketTradeSuccess("sell", `售出【${ITEMS[itemId].name}】入账 +${earned}G`);
       updateHUD(state, isPaused);
       renderMarket(state);
       refreshOverlays();
+    } else {
+      showToast(`仓库中【${ITEMS[itemId].name}】库存不足，无法出售！`, "rose");
+      onMarketTradeBlocked("insufficient_stock", ITEMS[itemId].name);
     }
   },
   onSellAll: () => {
     const { earn } = sellAllItems(state);
     if (earn > 0) {
       showToast(`💰 一键清仓成功！获得 ${earn}G，仓库空间已释放`, "amber");
+      onMarketTradeSuccess("sell_all", `一键清仓入账 +${earn}G`);
       updateHUD(state, isPaused);
       renderMarket(state);
       refreshOverlays();
     } else {
       showToast("仓库当前为空", "rose");
+      onMarketTradeBlocked("empty_warehouse");
     }
   },
 });
@@ -424,6 +458,7 @@ bindResearchEvents({
     const res = startResearch(state, id);
     if (res.ok) {
       showToast(`🔬 已启动研发【${res.tech.name}】（耗时 ${res.tech.durationSec} 秒）`, "amber");
+      onResearchStarted(res.tech.name);
       updateHUD(state, isPaused);
       renderResearch(state, isPaused);
       refreshOverlays();
@@ -474,6 +509,7 @@ window.addEventListener("resize", () => {
 let uiTick = 0;
 setInterval(() => {
   if (isPaused) return;
+  const prevActiveTechId = state.activeResearch?.techId ?? null;
   const notifications = advanceGameTick(state, TICK_INTERVAL_MS, speedMult, Date.now());
   for (const note of notifications) {
     showToast(note.message, note.level);
@@ -482,6 +518,9 @@ setInterval(() => {
   const completedTechCount = getCompletedTechCount(state);
   if (completedTechCount !== lastCompletedTechCount) {
     lastCompletedTechCount = completedTechCount;
+    if (prevActiveTechId) {
+      onResearchCompleted(TECHS[prevActiveTechId].name);
+    }
     renderToolList(state, activeCat, selectedTool);
     updateHUD(state, isPaused);
     refreshActiveTab();
@@ -497,6 +536,8 @@ setInterval(() => {
 }, TICK_INTERVAL_MS);
 
 // 初始化界面并启动生产区渲染循环
+initMarketScene();
+initResearchScene();
 renderCategoryTabs(activeCat);
 renderToolList(state, activeCat, selectedTool);
 updateDirIndicator(currentDir);

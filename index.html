@@ -401,9 +401,34 @@
       <!-- ==================== 2. 交易区（采购 + 现货出售） ==================== -->
       <section
         id="view-market"
-        class="hidden"
+        class="scene-view hidden"
         style="display: flex; flex-direction: column; gap: 12px"
       >
+        <!-- 交易所掌柜陆怀安立绘与成交状态条（路径由 src/data/npc.ts 外置注入） -->
+        <div class="panel npc-banner">
+          <div class="npc-banner-stage">
+            <img
+              id="market-npc-portrait"
+              class="npc-banner-portrait"
+              alt="交易所掌柜陆怀安立绘"
+              draggable="false"
+            />
+          </div>
+          <div class="npc-banner-body">
+            <div class="npc-banner-head">
+              <div class="npc-banner-identity">
+                <span id="market-npc-title" class="npc-title-tag npc-title-amber"></span>
+                <span id="market-npc-name" class="npc-banner-name"></span>
+                <span id="market-npc-en" class="npc-banner-en"></span>
+              </div>
+              <span id="market-npc-mood" class="slot-badge mono npc-mood-normal">营业中</span>
+            </div>
+            <div class="npc-speech-bubble">
+              <p id="market-npc-line" class="npc-speech-text"></p>
+            </div>
+          </div>
+        </div>
+
         <div class="panel" style="padding: 14px">
           <div
             style="
@@ -517,9 +542,34 @@
       <!-- ==================== 4. 研究所（3×4 可视化科技树） ==================== -->
       <section
         id="view-research"
-        class="hidden"
+        class="scene-view hidden"
         style="display: flex; flex-direction: column; gap: 12px"
       >
+        <!-- 研究所首席学者沈知微立绘与研究状态气泡（独立置于科技树面板上方，不遮挡连线与点击） -->
+        <div class="panel npc-banner">
+          <div class="npc-banner-stage">
+            <img
+              id="research-npc-portrait"
+              class="npc-banner-portrait"
+              alt="研究所学者沈知微立绘"
+              draggable="false"
+            />
+          </div>
+          <div class="npc-banner-body">
+            <div class="npc-banner-head">
+              <div class="npc-banner-identity">
+                <span id="research-npc-title" class="npc-title-tag npc-title-teal"></span>
+                <span id="research-npc-name" class="npc-banner-name"></span>
+                <span id="research-npc-en" class="npc-banner-en"></span>
+              </div>
+              <span id="research-npc-mood" class="slot-badge mono npc-mood-normal">待命中</span>
+            </div>
+            <div class="npc-speech-bubble">
+              <p id="research-npc-line" class="npc-speech-text"></p>
+            </div>
+          </div>
+        </div>
+
         <div class="panel" style="padding: 14px">
           <div
             style="
@@ -579,7 +629,7 @@
       </section>
 
       <!-- ==================== 5. 商会客厅 ==================== -->
-      <section id="view-social" class="hidden">
+      <section id="view-social" class="scene-view hidden">
         <div class="panel" style="padding: 16px">
           <div class="social-layout">
             <div class="portrait-box">
@@ -592,23 +642,13 @@
                 "
               >
                 <div>
-                  <span
-                    style="
-                      font-size: 10px;
-                      padding: 2px 6px;
-                      border-radius: 4px;
-                      background: rgba(20, 184, 166, 0.2);
-                      color: var(--teal-light);
-                      font-weight: 700;
-                    "
-                  >
-                    商会特派代表
-                  </span>
+                  <span id="npc-social-title" class="npc-title-tag npc-title-teal"></span>
                   <h2 style="font-size: 19px; font-weight: 900; margin-top: 4px">
-                    林溪
-                    <span style="font-size: 12px; color: var(--text-muted); font-weight: 400">
-                      Lin Xi
-                    </span>
+                    <span id="npc-social-name"></span>
+                    <span
+                      id="npc-social-en"
+                      style="font-size: 12px; color: var(--text-muted); font-weight: 400"
+                    ></span>
                   </h2>
                 </div>
                 <div style="text-align: right">

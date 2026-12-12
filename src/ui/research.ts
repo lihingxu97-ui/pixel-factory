@@ -1,8 +1,11 @@
 import { areTechPrereqsMet, canAffordTech, getTechStatus } from "../core/research";
 import type { GameState } from "../core/types";
 import { ITEMS, type ItemId } from "../data/items";
+import { NPC_PROFILES, type NpcExpression } from "../data/npc";
 import { TECH_BRANCHES, TECH_LIST, TECHS, type TechDef, type TechId } from "../data/techs";
 import { getEl } from "./dom";
+
+const SHEN_PROFILE = NPC_PROFILES.shen;
 
 interface TechNodeRefs {
   readonly def: TechDef;
@@ -24,6 +27,132 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 let cachedGrid: HTMLElement | null = null;
 let cachedNodes = new Map<TechId, TechNodeRefs>();
 let lastEdgeSig = "";
+
+let researchNpcInitialized = false;
+let researchPreloaded = false;
+let researchNpcExpr: NpcExpression = "normal";
+let shenHappyIdx = 0;
+let shenThinkingIdx = 0;
+let happyHoldUntil = 0;
+let celebratedTechName: string | null = null;
+let lastThinkingTechId: TechId | null = null;
+const preloadedResearchAssets: HTMLImageElement[] = [];
+
+function preloadResearchAssetsOnce(): void {
+  if (researchPreloaded) return;
+  researchPreloaded = true;
+  for (const url of [SHEN_PROFILE.background, ...Object.values(SHEN_PROFILE.portraits)]) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = url;
+    preloadedResearchAssets.push(img);
+  }
+}
+
+function setResearchNpcState(expr: NpcExpression, moodLabel: string, line: string): void {
+  const img = getEl<HTMLImageElement>("research-npc-portrait");
+  const nextSrc = SHEN_PROFILE.portraits[expr];
+  if (researchNpcExpr !== expr || !img.getAttribute("src")) {
+    researchNpcExpr = expr;
+    img.src = nextSrc;
+  }
+
+  const moodEl = getEl("research-npc-mood");
+  moodEl.className = `slot-badge mono npc-mood-${expr}`;
+  moodEl.textContent = moodLabel;
+
+  getEl("research-npc-line").textContent = line;
+}
+
+function syncResearchNpc(state: GameState, isPaused: boolean): void {
+  initResearchScene();
+  if (state.activeResearch) {
+    const activeDef = TECHS[state.activeResearch.techId];
+    const remSec = Math.max(
+      0,
+      Math.ceil((state.activeResearch.durationMs - state.activeResearch.elapsedMs) / 1000),
+    );
+    if (lastThinkingTechId !== state.activeResearch.techId) {
+      lastThinkingTechId = state.activeResearch.techId;
+      shenThinkingIdx += 1;
+    }
+    if (Date.now() < happyHoldUntil) {
+      return;
+    }
+    const tips = SHEN_PROFILE.thinkingLines;
+    const tip = tips[(shenThinkingIdx - 1 + tips.length) % tips.length];
+    const statusText = isPaused
+      ? `课题【${activeDef.name}】研发已暂停（剩余 ${remSec}s）。`
+      : `正在推演【${activeDef.name}】（剩余 ${remSec}s）——`;
+    setResearchNpcState("thinking", isPaused ? "已暂停" : "推演中", `${statusText}${tip}`);
+    return;
+  }
+
+  lastThinkingTechId = null;
+  if (celebratedTechName) {
+    return;
+  }
+  setResearchNpcState("normal", "待命中", SHEN_PROFILE.defaultLine);
+}
+
+/**
+ * 初始化【研究所】背景图与学者沈知微档案，严禁在 HTML 硬编码路径
+ */
+export function initResearchScene(): void {
+  if (researchNpcInitialized) return;
+  researchNpcInitialized = true;
+  getEl("view-research").style.setProperty("--scene-bg", `url("${SHEN_PROFILE.background}")`);
+  getEl("research-npc-title").textContent = SHEN_PROFILE.title;
+  getEl("research-npc-name").textContent = SHEN_PROFILE.name;
+  getEl("research-npc-en").textContent = SHEN_PROFILE.englishName;
+  setResearchNpcState("normal", "待命中", SHEN_PROFILE.defaultLine);
+}
+
+/**
+ * 切入【研究所】时触发资源预加载并按当前研发状态同步表情
+ */
+export function onEnterResearch(state: GameState, isPaused: boolean): void {
+  initResearchScene();
+  preloadResearchAssetsOnce();
+  syncResearchNpc(state, isPaused);
+}
+
+/**
+ * 新启动研发回调：切换沈知微为开心立绘保持短时展示，随后进入倒计时思考态
+ */
+export function onResearchStarted(techName: string): void {
+  initResearchScene();
+  celebratedTechName = null;
+  happyHoldUntil = Date.now() + 2500;
+  const line = SHEN_PROFILE.happyLines[shenHappyIdx % SHEN_PROFILE.happyLines.length];
+  shenHappyIdx += 1;
+  setResearchNpcState("happy", "课题立项", `已启动【${techName}】研发！${line}`);
+}
+
+/**
+ * 研发完成回调：切换沈知微为开心立绘并播报研究成果
+ */
+export function onResearchCompleted(techName: string): void {
+  initResearchScene();
+  happyHoldUntil = 0;
+  celebratedTechName = techName;
+  const line = SHEN_PROFILE.happyLines[shenHappyIdx % SHEN_PROFILE.happyLines.length];
+  shenHappyIdx += 1;
+  setResearchNpcState("happy", "研发完成", `【${techName}】研发完成！${line}`);
+}
+
+/**
+ * 重置游戏时恢复沈知微初始状态
+ */
+export function resetResearchNpc(): void {
+  shenHappyIdx = 0;
+  shenThinkingIdx = 0;
+  happyHoldUntil = 0;
+  celebratedTechName = null;
+  lastThinkingTechId = null;
+  initResearchScene();
+  setResearchNpcState("normal", "待命中", SHEN_PROFILE.defaultLine);
+}
 
 function ensureTechTreeMounted(grid: HTMLElement): Map<TechId, TechNodeRefs> {
   if (cachedGrid === grid && cachedNodes.size === TECH_LIST.length) {
@@ -283,6 +412,7 @@ export function redrawTechTreeLines(state: GameState): void {
  * 渲染【研究所】3×4 可视化科技树界面与倒计时进度条（就地更新不销毁按钮）
  */
 export function renderResearch(state: GameState, isPaused: boolean = false): void {
+  syncResearchNpc(state, isPaused);
   const nodes = ensureTechTreeMounted(getEl("tech-tree-grid"));
 
   // 1. 顶部当前研发任务横幅

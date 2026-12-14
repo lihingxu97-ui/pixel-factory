@@ -66,7 +66,7 @@ export const NPC_PROFILES: Record<NpcId, NpcProfile> = {
     zone: "social",
     name: "林溪",
     englishName: "Lin Xi",
-    title: "商会特派代表",
+    title: "商会联络官",
     background: SCENE_BACKGROUNDS.social,
     portraits: {
       normal: "./assets/portraits/linxi_normal.png",

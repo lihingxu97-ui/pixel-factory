@@ -2,7 +2,7 @@ import type { GameState } from "../core/types";
 import { getNpcLevelInfo } from "../core/warehouse";
 import { NPC_TYPEWRITER_MS, SECONDS_PER_MONTH } from "../data/config";
 import { NPC_GIFTS, NPC_PROFILES, type NpcExpression, type NpcGiftConfig } from "../data/npc";
-import { getEl } from "./dom";
+import { getEl, playPortraitFade } from "./dom";
 
 const LINXI_PROFILE = NPC_PROFILES.linxi;
 
@@ -56,12 +56,16 @@ export function createSocialController(): SocialController {
     }
   };
 
-  const setExpr = (expr: NpcExpression): void => {
+  const setExpr = (expr: NpcExpression, forceFade: boolean = false): void => {
     const img = getEl<HTMLImageElement>("npc-portrait");
     const nextSrc = LINXI_PROFILE.portraits[expr];
-    if (currentExpr !== expr || !img.getAttribute("src")) {
+    const changed = currentExpr !== expr || !img.getAttribute("src");
+    if (changed) {
       currentExpr = expr;
       img.src = nextSrc;
+    }
+    if (changed || forceFade) {
+      playPortraitFade(img);
     }
   };
 
@@ -98,9 +102,11 @@ export function createSocialController(): SocialController {
     onEnterSocial(state: GameState): void {
       preloadPortraitsOnce();
       if (state.npc.chattedThisMonth) {
-        setExpr("thinking");
+        setExpr("thinking", true);
       } else if (currentExpr === "thinking") {
-        setExpr("normal");
+        setExpr("normal", true);
+      } else {
+        playPortraitFade(getEl<HTMLImageElement>("npc-portrait"));
       }
     },
     renderSocial(state: GameState): void {
@@ -111,19 +117,28 @@ export function createSocialController(): SocialController {
       getEl("npc-pts").textContent = `${state.npc.affection} / ${goal}`;
 
       const chatBtn = getEl<HTMLButtonElement>("btn-npc-chat");
+      const chatLabel = getEl("npc-chat-label");
+      const chatMeta = getEl("npc-chat-meta");
       if (state.npc.chattedThisMonth) {
         const remSec = Math.max(1, Math.ceil(SECONDS_PER_MONTH - state.monthProg));
         chatBtn.disabled = true;
-        chatBtn.textContent = `☕ 本月已闲聊 (${remSec}s 后刷新)`;
+        chatLabel.textContent = "本月已闲聊";
+        chatMeta.textContent = `⏳ ${remSec}s 后刷新`;
       } else {
         chatBtn.disabled = false;
-        chatBtn.textContent = "☕ 日常闲聊 (+8 好感)";
+        chatLabel.textContent = "日常闲聊";
+        chatMeta.textContent = "+8 好感";
       }
 
-      getEl<HTMLButtonElement>("btn-gift-gear").disabled =
-        (state.warehouse.gear || 0) < NPC_GIFTS.gear.need;
-      getEl<HTMLButtonElement>("btn-gift-mech").disabled =
-        (state.warehouse.precision_mech || 0) < NPC_GIFTS.precision_mech.need;
+      const gearQty = state.warehouse.gear || 0;
+      const mechQty = state.warehouse.precision_mech || 0;
+      getEl<HTMLButtonElement>("btn-gift-gear").disabled = gearQty < NPC_GIFTS.gear.need;
+      getEl("npc-gift-gear-meta").textContent =
+        `库存 ${gearQty}/${NPC_GIFTS.gear.need} · +${NPC_GIFTS.gear.points}`;
+
+      getEl<HTMLButtonElement>("btn-gift-mech").disabled = mechQty < NPC_GIFTS.precision_mech.need;
+      getEl("npc-gift-mech-meta").textContent =
+        `库存 ${mechQty}/${NPC_GIFTS.precision_mech.need} · +${NPC_GIFTS.precision_mech.points}`;
 
       if (!hasStartedDialogue) {
         say(LINXI_PROFILE.defaultLine, state.npc.chattedThisMonth ? "thinking" : "normal");

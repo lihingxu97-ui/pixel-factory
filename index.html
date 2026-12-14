@@ -186,82 +186,136 @@
         </div>
       </section>
 
-      <!-- ==================== 3. 交易区（采购 + 现货出售） ==================== -->
+      <!-- ==================== 3. 交易区（掌柜 + 羊皮纸账本） ==================== -->
       <section id="view-market" class="stage-view scene-view hidden">
-        <div class="view-scroll-shell">
-          <div class="view-inner">
-            <!-- 交易所掌柜陆怀安立绘与成交状态条（路径由 src/data/npc.ts 外置注入） -->
-            <div class="panel parchment-ornate npc-banner">
-              <div class="npc-banner-stage">
-                <img
-                  id="market-npc-portrait"
-                  class="npc-banner-portrait"
-                  alt="交易所掌柜陆怀安立绘"
-                  draggable="false"
-                />
+        <!-- 左侧：陆怀安大立绘展示层（路径由 src/data/npc.ts 外置注入） -->
+        <div class="scene-portrait-layer market-portrait-layer" aria-hidden="true">
+          <div class="scene-portrait-anchor market-portrait-anchor">
+            <img
+              id="market-npc-portrait"
+              class="scene-portrait-img"
+              alt="交易所掌柜陆怀安立绘"
+              draggable="false"
+            />
+          </div>
+        </div>
+
+        <!-- 上下 HUD 安全区内的左右双栏交互舞台 -->
+        <div class="market-stage-grid">
+          <!-- 左栏（约 35%）：底部紧凑 RPG 台词气泡 -->
+          <div class="market-npc-col">
+            <div class="npc-compact-bubble npc-compact-amber">
+              <div class="npc-compact-nameplate">
+                <span id="market-npc-name" class="serif-title npc-compact-name"></span>
+                <span class="npc-nameplate-sep">·</span>
+                <span id="market-npc-title" class="npc-compact-role"></span>
+                <span id="market-npc-en" class="npc-compact-en"></span>
               </div>
-              <div class="npc-banner-body">
-                <div class="npc-banner-head">
-                  <div class="npc-banner-identity">
-                    <span id="market-npc-title" class="npc-title-tag npc-title-amber"></span>
-                    <span id="market-npc-name" class="npc-banner-name serif-title"></span>
-                    <span id="market-npc-en" class="npc-banner-en"></span>
+              <div class="npc-compact-meta-row">
+                <span id="market-npc-mood" class="slot-badge mono npc-mood-normal">营业中</span>
+              </div>
+              <p id="market-npc-line" class="npc-compact-line"></p>
+            </div>
+          </div>
+
+          <!-- 右栏（约 65%）：带书签式标签页的「商行交易账本」羊皮纸面板 -->
+          <div class="market-ledger-col">
+            <div
+              id="market-ledger-tabs"
+              class="ledger-bookmarks"
+              role="tablist"
+              aria-label="商行账本分页"
+            >
+              <button
+                id="market-tab-all"
+                data-market-tab="all"
+                class="ledger-tab active"
+                type="button"
+                role="tab"
+                aria-selected="true"
+              >
+                📒 商行总账
+              </button>
+              <button
+                id="market-tab-buy"
+                data-market-tab="buy"
+                class="ledger-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                🛒 原料采购
+              </button>
+              <button
+                id="market-tab-sell"
+                data-market-tab="sell"
+                class="ledger-tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+              >
+                💰 成品出售
+              </button>
+            </div>
+
+            <div class="panel parchment-ornate market-ledger-panel">
+              <div class="ledger-header">
+                <div class="ledger-title-group">
+                  <h2 class="serif-title ledger-title">📒 商行交易账本</h2>
+                  <span id="market-buy-meta" class="mono ledger-meta">可用库容：5 格</span>
+                </div>
+                <button id="btn-sell-all" class="btn btn-sm btn-amber" type="button">
+                  💰 一键清仓出售全部货物
+                </button>
+              </div>
+
+              <div class="ledger-scroll-body">
+                <div id="market-section-buy" class="ledger-section">
+                  <div class="ledger-section-head">
+                    <div>
+                      <h3
+                        class="serif-title ledger-section-title"
+                        style="color: var(--accent-teal)"
+                      >
+                        🛒 原料采购
+                      </h3>
+                      <p class="ledger-section-desc">
+                        采购基础原料直接入库补给产线（受全局仓库上限限制，铜矿需先研发【机械组装】解锁）。
+                      </p>
+                    </div>
                   </div>
-                  <span id="market-npc-mood" class="slot-badge mono npc-mood-normal">营业中</span>
+                  <div id="market-buy-list" class="market-buy-grid"></div>
                 </div>
-                <div class="npc-speech-bubble">
-                  <p id="market-npc-line" class="npc-speech-text"></p>
-                </div>
-              </div>
-            </div>
 
-            <div class="panel parchment-ornate" style="padding: 16px">
-              <div class="section-head">
-                <div>
-                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
-                    🛒 基础原料采购
-                  </h2>
-                  <p style="font-size: 12px; color: var(--ink-sub)">
-                    直接在交易区采购基础原料补给产线（受全局仓库上限限制，铜矿需先研发【机械组装】解锁）。
-                  </p>
+                <div id="market-section-sell" class="ledger-section">
+                  <div class="ledger-section-head">
+                    <div>
+                      <h3
+                        class="serif-title ledger-section-title"
+                        style="color: var(--accent-amber)"
+                      >
+                        💰 成品出售与现货清理
+                      </h3>
+                      <p class="ledger-section-desc">
+                        所有成品与原料共享全局库容上限。爆仓时可点击右上角一键清仓，立即解除产线堵塞。
+                      </p>
+                    </div>
+                  </div>
+                  <div class="ledger-table-wrap">
+                    <table class="ledger-table">
+                      <thead>
+                        <tr>
+                          <th>物品</th>
+                          <th>分类</th>
+                          <th>当前库存</th>
+                          <th>市场单价</th>
+                          <th style="text-align: right">出售交割</th>
+                        </tr>
+                      </thead>
+                      <tbody id="market-tbody"></tbody>
+                    </table>
+                  </div>
                 </div>
-                <span
-                  id="market-buy-meta"
-                  class="mono"
-                  style="font-size: 12px; color: var(--accent-teal); font-weight: 700"
-                >
-                  可用库容：5 格
-                </span>
-              </div>
-              <div id="market-buy-list" class="grid-3"></div>
-            </div>
-
-            <div class="panel parchment-ornate" style="padding: 16px">
-              <div class="section-head" style="margin-bottom: 12px">
-                <div>
-                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-amber)">
-                    📦 现货出售与库存清理
-                  </h2>
-                  <p style="font-size: 12px; color: var(--ink-sub)">
-                    所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。
-                  </p>
-                </div>
-                <button id="btn-sell-all" class="btn btn-amber">💰 一键清仓出售全部货物</button>
-              </div>
-
-              <div style="overflow-x: auto">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>物品</th>
-                      <th>类型</th>
-                      <th>当前库存</th>
-                      <th>市场单价</th>
-                      <th style="text-align: right">出售操作</th>
-                    </tr>
-                  </thead>
-                  <tbody id="market-tbody"></tbody>
-                </table>
               </div>
             </div>
           </div>
@@ -325,82 +379,68 @@
         </div>
       </section>
 
-      <!-- ==================== 5. 研究所（3×4 可视化科技树） ==================== -->
+      <!-- ==================== 5. 研究所（学者 + 炼金工程蓝图） ==================== -->
       <section id="view-research" class="stage-view scene-view hidden">
-        <div class="view-scroll-shell">
-          <div class="view-inner">
-            <!-- 研究所首席学者沈知微立绘与研究状态气泡（独立置于科技树面板上方，不遮挡连线与点击） -->
-            <div class="panel parchment-ornate npc-banner">
-              <div class="npc-banner-stage">
-                <img
-                  id="research-npc-portrait"
-                  class="npc-banner-portrait"
-                  alt="研究所学者沈知微立绘"
-                  draggable="false"
-                />
+        <!-- 左侧：沈知微大立绘展示层（路径由 src/data/npc.ts 外置注入） -->
+        <div class="scene-portrait-layer research-portrait-layer" aria-hidden="true">
+          <div class="scene-portrait-anchor research-portrait-anchor">
+            <img
+              id="research-npc-portrait"
+              class="scene-portrait-img"
+              alt="研究所学者沈知微立绘"
+              draggable="false"
+            />
+          </div>
+        </div>
+
+        <!-- 上下 HUD 安全区内的左右双栏交互舞台 -->
+        <div class="research-stage-grid">
+          <!-- 左栏（约 30%）：底部紧凑状态气泡 -->
+          <div class="research-npc-col">
+            <div class="npc-compact-bubble npc-compact-teal">
+              <div class="npc-compact-nameplate">
+                <span id="research-npc-name" class="serif-title npc-compact-name"></span>
+                <span class="npc-nameplate-sep">·</span>
+                <span id="research-npc-title" class="npc-compact-role"></span>
+                <span id="research-npc-en" class="npc-compact-en"></span>
               </div>
-              <div class="npc-banner-body">
-                <div class="npc-banner-head">
-                  <div class="npc-banner-identity">
-                    <span id="research-npc-title" class="npc-title-tag npc-title-teal"></span>
-                    <span id="research-npc-name" class="npc-banner-name serif-title"></span>
-                    <span id="research-npc-en" class="npc-banner-en"></span>
-                  </div>
-                  <span id="research-npc-mood" class="slot-badge mono npc-mood-normal">待命中</span>
-                </div>
-                <div class="npc-speech-bubble">
-                  <p id="research-npc-line" class="npc-speech-text"></p>
-                </div>
+              <div class="npc-compact-meta-row">
+                <span id="research-npc-mood" class="slot-badge mono npc-mood-normal">待命中</span>
               </div>
+              <p id="research-npc-line" class="npc-compact-line"></p>
             </div>
+          </div>
 
-            <div class="panel parchment-ornate" style="padding: 16px">
-              <div class="section-head">
-                <div>
-                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
-                    🔬 炼金技术研究所 · 3×4 可视化科技树
-                  </h2>
-                  <p style="font-size: 12px; color: var(--ink-sub)">
-                    单线研发制：启动后立即扣除金币与仓库物资并开启真实倒计时（全局暂停时同步暂停）。
-                  </p>
+          <!-- 右栏（约 70%）：深青蓝炼金工程蓝图 + 下方羊皮纸详情卡 -->
+          <div class="research-blueprint-col">
+            <div class="blueprint-panel">
+              <div class="blueprint-header">
+                <div class="blueprint-title-group">
+                  <h2 class="serif-title blueprint-title">🔬 炼金工程蓝图 · 3×4 科技树</h2>
+                  <div id="research-active-banner" class="bp-active-strip">
+                    <div class="bp-active-meta">
+                      <span id="research-active-text" class="bp-active-text">
+                        当前无进行中的研发任务
+                      </span>
+                      <span id="research-active-sec" class="mono bp-active-sec">空闲</span>
+                    </div>
+                    <div class="bar-track bp-active-track">
+                      <div id="research-active-bar" class="bar-fill" style="width: 0%"></div>
+                    </div>
+                  </div>
                 </div>
-                <div
-                  style="
-                    display: flex;
-                    gap: 10px;
-                    font-size: 11px;
-                    color: var(--ink-sub);
-                    font-weight: 700;
-                  "
-                >
-                  <span><b style="color: var(--accent-green)">■</b> 已研发</span>
-                  <span><b style="color: var(--brass-deep)">■</b> 研发中</span>
-                  <span><b style="color: var(--accent-teal)">■</b> 可研发</span>
-                  <span><b style="color: var(--ink-sub)">■</b> 未解锁</span>
-                </div>
-              </div>
 
-              <div id="research-active-banner" class="research-active-banner">
-                <div
-                  style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: center;
-                    gap: 8px;
-                    font-size: 12px;
-                  "
-                >
-                  <span id="research-active-text" style="font-weight: 700"
-                    >当前无进行中的研发任务</span
-                  >
-                  <span id="research-active-sec" class="mono" style="color: var(--ink-sub)">—</span>
-                </div>
-                <div class="bar-track" style="width: 100%; height: 7px; margin-top: 6px">
-                  <div
-                    id="research-active-bar"
-                    class="bar-fill"
-                    style="width: 0%; background: var(--accent-teal)"
-                  ></div>
+                <div class="blueprint-legend" aria-label="科技节点状态图例">
+                  <span class="bp-legend-item"> <i class="bp-dot bp-dot-locked"></i>未解锁 </span>
+                  <span class="bp-legend-item">
+                    <i class="bp-dot bp-dot-available"></i>可研发
+                  </span>
+                  <span class="bp-legend-item">
+                    <i class="bp-dot bp-dot-researching"></i>研发中
+                  </span>
+                  <span class="bp-legend-item">
+                    <i class="bp-dot bp-dot-completed"></i>已完成
+                  </span>
                 </div>
               </div>
 
@@ -411,118 +451,128 @@
                 </div>
               </div>
             </div>
+
+            <!-- 点击节点后展示的羊皮纸课题详情卡 -->
+            <div id="tech-detail-card" class="panel parchment-ornate tech-detail-card">
+              <div class="tech-detail-main">
+                <div class="tech-detail-head">
+                  <h3 id="tech-detail-title" class="serif-title tech-detail-title">➡️ 简易物流</h3>
+                  <span id="tech-detail-branch" class="tech-detail-branch">⚙️ 自动化分支</span>
+                  <span id="tech-detail-status" class="slot-badge mono">可研发</span>
+                  <span id="tech-detail-time" class="mono tech-detail-time">⏱ 10s</span>
+                </div>
+                <p id="tech-detail-unlock" class="tech-detail-unlock"></p>
+                <div class="tech-detail-meta">
+                  <span id="tech-detail-prereqs" class="tech-detail-prereqs"></span>
+                  <div id="tech-detail-costs" class="tech-detail-costs"></div>
+                </div>
+              </div>
+
+              <div class="tech-detail-actions">
+                <div id="tech-detail-prog-wrap" class="tech-detail-prog-wrap hidden">
+                  <div class="tech-detail-prog-head">
+                    <span id="tech-detail-prog-text" class="mono">研发推演中</span>
+                  </div>
+                  <div class="bar-track tech-detail-prog-track">
+                    <div id="tech-detail-prog-fill" class="bar-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+                <button
+                  id="tech-detail-action-btn"
+                  class="btn btn-teal tech-detail-btn"
+                  type="button"
+                >
+                  开始研发
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- ==================== 6. 商会客厅 ==================== -->
+      <!-- ==================== 6. 商会客厅（JRPG 视觉小说舞台） ==================== -->
       <section id="view-social" class="stage-view scene-view hidden">
-        <div class="view-scroll-shell">
-          <div class="view-inner">
-            <div class="panel parchment-ornate" style="padding: 18px">
-              <div class="social-layout">
-                <div class="portrait-box">
+        <!-- 底层全屏立绘：林溪站立于右侧偏中位置，75vh~85vh 贴底自然展示 -->
+        <div class="scene-portrait-layer vn-portrait-layer" aria-hidden="true">
+          <div class="scene-portrait-anchor vn-portrait-anchor">
+            <img
+              id="npc-portrait"
+              class="scene-portrait-img"
+              alt="商会联络官林溪立绘"
+              draggable="false"
+            />
+          </div>
+        </div>
+
+        <!-- 画面左侧：竖排 JRPG 选项条 -->
+        <div class="vn-choices-rail" role="group" aria-label="林溪交互选项">
+          <button id="btn-npc-chat" class="vn-choice-btn" type="button">
+            <span class="vn-choice-icon" aria-hidden="true">☕</span>
+            <span class="vn-choice-body">
+              <span id="npc-chat-label" class="vn-choice-title">日常闲聊</span>
+              <span id="npc-chat-meta" class="vn-choice-meta mono">+8 好感</span>
+            </span>
+          </button>
+
+          <button id="btn-npc-tip" class="vn-choice-btn" type="button">
+            <span class="vn-choice-icon" aria-hidden="true">📊</span>
+            <span class="vn-choice-body">
+              <span class="vn-choice-title">询问行情提示</span>
+              <span class="vn-choice-meta mono">商情分析</span>
+            </span>
+          </button>
+
+          <button id="btn-gift-gear" data-gift="gear" class="vn-choice-btn" type="button">
+            <span class="vn-choice-icon" aria-hidden="true">⚙️</span>
+            <span class="vn-choice-body">
+              <span class="vn-choice-title">赠送 2×铁齿轮</span>
+              <span id="npc-gift-gear-meta" class="vn-choice-meta mono">+15 好感</span>
+            </span>
+          </button>
+
+          <button id="btn-gift-mech" data-gift="precision_mech" class="vn-choice-btn" type="button">
+            <span class="vn-choice-icon" aria-hidden="true">🕰️</span>
+            <span class="vn-choice-body">
+              <span class="vn-choice-title">赠送 1×精密机械</span>
+              <span id="npc-gift-mech-meta" class="vn-choice-meta mono">+35 好感</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- 底部宽幅 RPG 羊皮纸/深木对话框（位于木质导航坞上方） -->
+        <div class="vn-dialogue-shell">
+          <div class="vn-nameplate">
+            <span id="npc-social-name" class="serif-title vn-nameplate-name"></span>
+            <span class="npc-nameplate-sep">·</span>
+            <span id="npc-social-title" class="vn-nameplate-role"></span>
+            <span id="npc-social-en" class="vn-nameplate-en"></span>
+          </div>
+
+          <div class="panel parchment-ornate vn-dialogue-box">
+            <div class="vn-dialogue-top">
+              <span class="vn-scene-hint">
+                💬 商会客厅 · 切离生产区后 Canvas 渲染已休眠，后台流水线持续推演
+              </span>
+              <div class="vn-affinity-badge">
+                <span id="npc-lv" class="vn-affinity-lv">好感度 Lv.1</span>
+                <div class="bar-track vn-affinity-track">
                   <div
-                    style="
-                      width: 100%;
-                      display: flex;
-                      justify-content: space-between;
-                      align-items: flex-start;
-                    "
-                  >
-                    <div>
-                      <span id="npc-social-title" class="npc-title-tag npc-title-teal"></span>
-                      <h2
-                        class="serif-title"
-                        style="font-size: 20px; font-weight: 900; margin-top: 4px"
-                      >
-                        <span id="npc-social-name"></span>
-                        <span
-                          id="npc-social-en"
-                          style="font-size: 12px; color: var(--ink-sub); font-weight: 400"
-                        ></span>
-                      </h2>
-                    </div>
-                    <div style="text-align: right">
-                      <div
-                        id="npc-lv"
-                        style="font-size: 12px; font-weight: 800; color: var(--accent-amber)"
-                      >
-                        好感度 Lv.1
-                      </div>
-                      <div class="bar-track" style="width: 100px; height: 7px">
-                        <div
-                          id="npc-bar"
-                          class="bar-fill"
-                          style="background: var(--accent-red); width: 0%"
-                        ></div>
-                      </div>
-                      <div
-                        id="npc-pts"
-                        class="mono"
-                        style="font-size: 10px; color: var(--ink-sub); margin-top: 2px"
-                      >
-                        0 / 30
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- 林溪透明底立绘展示区（路径由 src/data/npc.ts 外置配置注入） -->
-                  <div class="portrait-stage">
-                    <img
-                      id="npc-portrait"
-                      class="npc-portrait"
-                      alt="商会代表林溪立绘"
-                      draggable="false"
-                    />
-                  </div>
+                    id="npc-bar"
+                    class="bar-fill"
+                    style="background: var(--accent-red); width: 0%"
+                  ></div>
                 </div>
-
-                <div style="display: flex; flex-direction: column; gap: 12px">
-                  <div class="dialogue-box" style="flex: 1">
-                    <div>
-                      <div
-                        style="
-                          display: flex;
-                          justify-content: space-between;
-                          border-bottom: 1px solid rgba(200, 155, 84, 0.45);
-                          padding-bottom: 8px;
-                          margin-bottom: 10px;
-                        "
-                      >
-                        <span
-                          class="serif-title"
-                          style="font-weight: 800; color: var(--ink-main); font-size: 15px"
-                          >💬 林溪手记</span
-                        >
-                        <span style="font-size: 11px; color: var(--accent-teal); font-weight: 700">
-                          切到客厅时 Canvas 渲染已关闭
-                        </span>
-                      </div>
-                      <p
-                        id="npc-dialogue"
-                        style="font-size: 14px; line-height: 1.75; color: var(--ink-main)"
-                      ></p>
-                    </div>
-                    <div style="text-align: right; font-size: 11px; color: var(--ink-sub)">
-                      后台纯数据流水线仍在持续运转中...
-                    </div>
-                  </div>
-
-                  <div class="card">
-                    <div style="display: flex; flex-wrap: wrap; gap: 8px">
-                      <button id="btn-npc-chat" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
-                      <button id="btn-npc-tip" class="btn">📊 询问行情提示</button>
-                      <button id="btn-gift-gear" data-gift="gear" class="btn btn-amber">
-                        ⚙️ 赠送 2×齿轮 (+15 好感)
-                      </button>
-                      <button id="btn-gift-mech" data-gift="precision_mech" class="btn btn-amber">
-                        🕰️ 赠送 1×精密机械 (+35 好感)
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <span id="npc-pts" class="mono vn-affinity-pts">0 / 30</span>
               </div>
+            </div>
+
+            <div class="vn-dialogue-body">
+              <p id="npc-dialogue" class="vn-dialogue-text"></p>
+            </div>
+
+            <div class="vn-dialogue-foot">
+              <span class="vn-foot-status">后台纯数据工坊持续运转中</span>
+              <span class="vn-caret" aria-hidden="true">▼</span>
             </div>
           </div>
         </div>

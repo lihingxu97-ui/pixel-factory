@@ -5,9 +5,11 @@ import { ITEM_LIST, ITEMS, type ItemId, type RawItemId } from "../data/items";
 import { MARKET_RAW_BUY, type MarketRawBuyDef } from "../data/market";
 import { NPC_PROFILES, type NpcExpression } from "../data/npc";
 import { TECHS } from "../data/techs";
-import { getEl } from "./dom";
+import { getEl, playPortraitFade } from "./dom";
 
 const LU_PROFILE = NPC_PROFILES.lu;
+
+type MarketLedgerTab = "all" | "buy" | "sell";
 
 interface BuyCardRefs {
   readonly entry: MarketRawBuyDef;
@@ -37,6 +39,7 @@ let cachedRows: MarketRowRefs[] = [];
 let marketNpcInitialized = false;
 let marketPreloaded = false;
 let marketNpcExpr: NpcExpression = "normal";
+let activeLedgerTab: MarketLedgerTab = "all";
 let happyIdx = 0;
 let thinkingIdx = 0;
 const preloadedMarketAssets: HTMLImageElement[] = [];
@@ -52,12 +55,38 @@ function preloadMarketAssetsOnce(): void {
   }
 }
 
-function setMarketNpcState(expr: NpcExpression, moodLabel: string, line: string): void {
+function applyLedgerTab(tab: MarketLedgerTab): void {
+  activeLedgerTab = tab;
+  const tabIds: readonly { readonly id: string; readonly key: MarketLedgerTab }[] = [
+    { id: "market-tab-all", key: "all" },
+    { id: "market-tab-buy", key: "buy" },
+    { id: "market-tab-sell", key: "sell" },
+  ];
+  for (const item of tabIds) {
+    const btn = getEl(item.id);
+    const active = item.key === tab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  }
+  getEl("market-section-buy").classList.toggle("hidden", tab === "sell");
+  getEl("market-section-sell").classList.toggle("hidden", tab === "buy");
+}
+
+function setMarketNpcState(
+  expr: NpcExpression,
+  moodLabel: string,
+  line: string,
+  forceFade: boolean = false,
+): void {
   const img = getEl<HTMLImageElement>("market-npc-portrait");
   const nextSrc = LU_PROFILE.portraits[expr];
-  if (marketNpcExpr !== expr || !img.getAttribute("src")) {
+  const changed = marketNpcExpr !== expr || !img.getAttribute("src");
+  if (changed) {
     marketNpcExpr = expr;
     img.src = nextSrc;
+  }
+  if (changed || forceFade) {
+    playPortraitFade(img);
   }
 
   const moodEl = getEl("market-npc-mood");
@@ -77,16 +106,17 @@ export function initMarketScene(): void {
   getEl("market-npc-title").textContent = LU_PROFILE.title;
   getEl("market-npc-name").textContent = LU_PROFILE.name;
   getEl("market-npc-en").textContent = LU_PROFILE.englishName;
+  applyLedgerTab(activeLedgerTab);
   setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
 }
 
 /**
- * 切入【交易区】时触发资源预加载并恢复常规迎客表情
+ * 切入【交易区】时触发资源预加载、0.2s 淡入并恢复常规迎客表情
  */
 export function onEnterMarket(): void {
   initMarketScene();
   preloadMarketAssetsOnce();
-  setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
+  setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine, true);
 }
 
 /**
@@ -129,11 +159,12 @@ export function onMarketTradeBlocked(
 }
 
 /**
- * 重置游戏时恢复陆怀安初始状态
+ * 重置游戏时恢复陆怀安初始状态与账本默认标签
  */
 export function resetMarketNpc(): void {
   happyIdx = 0;
   thinkingIdx = 0;
+  applyLedgerTab("all");
   initMarketScene();
   setMarketNpcState("normal", "营业中", LU_PROFILE.defaultLine);
 }
@@ -148,7 +179,7 @@ function ensureBuyCardsMounted(container: HTMLElement): BuyCardRefs[] {
   cachedBuyCards = MARKET_RAW_BUY.map((entry) => {
     const item = ITEMS[entry.itemId];
     const card = document.createElement("div");
-    card.className = "card";
+    card.className = "card ledger-buy-card";
 
     const top = document.createElement("div");
     const header = document.createElement("div");
@@ -196,18 +227,21 @@ function ensureBuyCardsMounted(container: HTMLElement): BuyCardRefs[] {
     btn1.dataset.buyRaw = entry.itemId;
     btn1.dataset.buyQty = "1";
     btn1.className = "btn btn-sm btn-teal";
+    btn1.type = "button";
     btn1.textContent = "买 1";
 
     const btn5 = document.createElement("button");
     btn5.dataset.buyRaw = entry.itemId;
     btn5.dataset.buyQty = "5";
     btn5.className = "btn btn-sm btn-teal";
+    btn5.type = "button";
     btn5.textContent = "买 5";
 
     const btnMax = document.createElement("button");
     btnMax.dataset.buyRaw = entry.itemId;
     btnMax.dataset.buyQty = "1";
     btnMax.className = "btn btn-sm";
+    btnMax.type = "button";
     btnMax.textContent = "买满(0)";
 
     actionsEl.append(btn1, btn5, btnMax);
@@ -227,7 +261,14 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
 
   tbody.innerHTML = "";
   cachedTbody = tbody;
-  cachedRows = ITEM_LIST.map((it) => {
+
+  // 成品优先排列，便于掌柜快速核对高价值交割清单；原料紧随其后用于应急清仓
+  const sortedItems = [...ITEM_LIST].sort((a, b) => {
+    if (a.type === b.type) return 0;
+    return a.type === "product" ? -1 : 1;
+  });
+
+  cachedRows = sortedItems.map((it) => {
     const tr = document.createElement("tr");
 
     const nameTd = document.createElement("td");
@@ -235,8 +276,10 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
     nameTd.textContent = `${it.icon} ${it.name}`;
 
     const typeTd = document.createElement("td");
-    typeTd.style.color = "var(--text-muted)";
-    typeTd.textContent = it.type === "raw" ? "原料" : "成品";
+    const typeTag = document.createElement("span");
+    typeTag.className = it.type === "product" ? "slot-badge slot-badge-amber" : "slot-badge";
+    typeTag.textContent = it.type === "raw" ? "原料" : "成品";
+    typeTd.appendChild(typeTag);
 
     const qtyEl = document.createElement("td");
     qtyEl.className = "mono";
@@ -245,32 +288,35 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
     const priceEl = document.createElement("td");
     priceEl.className = "mono";
     priceEl.style.color = "var(--amber-light)";
+    priceEl.style.fontWeight = "700";
 
     const actionTd = document.createElement("td");
-    actionTd.style.textAlign = "right";
-    actionTd.style.display = "flex";
-    actionTd.style.justifyContent = "flex-end";
-    actionTd.style.gap = "5px";
+    const actionWrap = document.createElement("div");
+    actionWrap.className = "ledger-actions-cell";
 
     const btn1 = document.createElement("button");
     btn1.dataset.sellItem = it.id;
     btn1.dataset.sellQty = "1";
     btn1.className = "btn btn-sm";
+    btn1.type = "button";
     btn1.textContent = "卖1个";
 
     const btn10 = document.createElement("button");
     btn10.dataset.sellItem = it.id;
     btn10.dataset.sellQty = "10";
     btn10.className = "btn btn-sm";
+    btn10.type = "button";
     btn10.textContent = "卖10个";
 
     const btnAll = document.createElement("button");
     btnAll.dataset.sellItem = it.id;
     btnAll.dataset.sellQty = "1";
     btnAll.className = "btn btn-sm btn-amber";
+    btnAll.type = "button";
     btnAll.textContent = "全卖";
 
-    actionTd.append(btn1, btn10, btnAll);
+    actionWrap.append(btn1, btn10, btnAll);
+    actionTd.appendChild(actionWrap);
     tr.append(nameTd, typeTd, qtyEl, priceEl, actionTd);
     tbody.appendChild(tr);
 
@@ -281,7 +327,7 @@ function ensureMarketRowsMounted(tbody: HTMLElement): MarketRowRefs[] {
 }
 
 /**
- * 渲染统一【交易区】：上方基础原料采购 + 下方现货出售表格（均使用就地节点更新；不足时置淡但保留点击以触发掌柜提示）
+ * 渲染统一【交易区】：羊皮纸账本原料采购 + 现货出售表格（均使用就地节点更新；不足时置淡但保留点击以触发掌柜提示）
  */
 export function renderMarket(state: GameState): void {
   const space = Math.max(0, getWarehouseCap(state) - getWarehouseUsed(state));
@@ -329,13 +375,22 @@ export function renderMarket(state: GameState): void {
 }
 
 /**
- * 绑定统一交易区原料采购、单品出售与一键清仓事件
+ * 绑定统一交易区账本分页切换、原料采购、单品出售与一键清仓事件
  */
 export function bindMarketEvents(handlers: {
   onBuyRaw: (itemId: RawItemId, count: number) => void;
   onSellItem: (itemId: ItemId, count: number) => void;
   onSellAll: () => void;
 }): void {
+  getEl("market-ledger-tabs").addEventListener("click", (e) => {
+    const tabBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-market-tab]");
+    if (!tabBtn) return;
+    const tab = tabBtn.dataset.marketTab as MarketLedgerTab | undefined;
+    if (tab === "all" || tab === "buy" || tab === "sell") {
+      applyLedgerTab(tab);
+    }
+  });
+
   getEl("btn-sell-all").addEventListener("click", handlers.onSellAll);
 
   getEl("market-buy-list").addEventListener("click", (e) => {

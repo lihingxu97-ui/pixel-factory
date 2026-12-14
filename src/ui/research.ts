@@ -3,30 +3,31 @@ import type { GameState } from "../core/types";
 import { ITEMS, type ItemId } from "../data/items";
 import { NPC_PROFILES, type NpcExpression } from "../data/npc";
 import { TECH_BRANCHES, TECH_LIST, TECHS, type TechDef, type TechId } from "../data/techs";
-import { getEl } from "./dom";
+import { getEl, playPortraitFade } from "./dom";
 
 const SHEN_PROFILE = NPC_PROFILES.shen;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const RING_RADIUS = 30;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 interface TechNodeRefs {
   readonly def: TechDef;
-  readonly card: HTMLDivElement;
-  readonly badgeEl: HTMLSpanElement;
-  readonly goldPill: HTMLSpanElement;
-  readonly itemPills: readonly {
-    readonly itemId: ItemId;
-    readonly qty: number;
-    readonly el: HTMLSpanElement;
-  }[];
-  readonly progWrap: HTMLDivElement;
-  readonly progFill: HTMLDivElement;
-  readonly btn: HTMLButtonElement;
+  readonly card: HTMLButtonElement;
+  readonly medallion: HTMLSpanElement;
+  readonly sealEl: HTMLSpanElement;
+  readonly ringFg: SVGCircleElement;
+  readonly countdownChip: HTMLSpanElement;
 }
-
-const SVG_NS = "http://www.w3.org/2000/svg";
 
 let cachedGrid: HTMLElement | null = null;
 let cachedNodes = new Map<TechId, TechNodeRefs>();
 let lastEdgeSig = "";
+let stageResizeObserver: ResizeObserver | null = null;
+
+let selectedTechId: TechId | null = null;
+let lastRenderedState: GameState | null = null;
+let lastRenderedPaused = false;
+let lastDetailCostSig = "";
 
 let researchNpcInitialized = false;
 let researchPreloaded = false;
@@ -49,12 +50,21 @@ function preloadResearchAssetsOnce(): void {
   }
 }
 
-function setResearchNpcState(expr: NpcExpression, moodLabel: string, line: string): void {
+function setResearchNpcState(
+  expr: NpcExpression,
+  moodLabel: string,
+  line: string,
+  forceFade: boolean = false,
+): void {
   const img = getEl<HTMLImageElement>("research-npc-portrait");
   const nextSrc = SHEN_PROFILE.portraits[expr];
-  if (researchNpcExpr !== expr || !img.getAttribute("src")) {
+  const changed = researchNpcExpr !== expr || !img.getAttribute("src");
+  if (changed) {
     researchNpcExpr = expr;
     img.src = nextSrc;
+  }
+  if (changed || forceFade) {
+    playPortraitFade(img);
   }
 
   const moodEl = getEl("research-npc-mood");
@@ -109,12 +119,13 @@ export function initResearchScene(): void {
 }
 
 /**
- * 切入【研究所】时触发资源预加载并按当前研发状态同步表情
+ * 切入【研究所】时触发资源预加载、0.2s 立绘淡入并按当前研发状态同步表情
  */
 export function onEnterResearch(state: GameState, isPaused: boolean): void {
   initResearchScene();
   preloadResearchAssetsOnce();
   syncResearchNpc(state, isPaused);
+  playPortraitFade(getEl<HTMLImageElement>("research-npc-portrait"));
 }
 
 /**
@@ -142,7 +153,7 @@ export function onResearchCompleted(techName: string): void {
 }
 
 /**
- * 重置游戏时恢复沈知微初始状态
+ * 重置游戏时恢复沈知微初始状态与默认选中课题
  */
 export function resetResearchNpc(): void {
   shenHappyIdx = 0;
@@ -150,8 +161,50 @@ export function resetResearchNpc(): void {
   happyHoldUntil = 0;
   celebratedTechName = null;
   lastThinkingTechId = null;
+  selectedTechId = null;
+  lastDetailCostSig = "";
   initResearchScene();
   setResearchNpcState("normal", "待命中", SHEN_PROFILE.defaultLine);
+}
+
+function resolveSelectedTechId(state: GameState): TechId {
+  if (selectedTechId && TECHS[selectedTechId]) {
+    return selectedTechId;
+  }
+  if (state.activeResearch) {
+    selectedTechId = state.activeResearch.techId;
+    return selectedTechId;
+  }
+  const firstAvailable = TECH_LIST.find((t) => getTechStatus(state, t.id) === "available");
+  selectedTechId = firstAvailable ? firstAvailable.id : TECH_LIST[0].id;
+  return selectedTechId;
+}
+
+function createMedallionProgressRing(): {
+  readonly svg: SVGSVGElement;
+  readonly fg: SVGCircleElement;
+} {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "tech-prog-ring");
+  svg.setAttribute("viewBox", "0 0 68 68");
+  svg.setAttribute("aria-hidden", "true");
+
+  const bg = document.createElementNS(SVG_NS, "circle");
+  bg.setAttribute("class", "tech-prog-ring-bg");
+  bg.setAttribute("cx", "34");
+  bg.setAttribute("cy", "34");
+  bg.setAttribute("r", String(RING_RADIUS));
+
+  const fg = document.createElementNS(SVG_NS, "circle");
+  fg.setAttribute("class", "tech-prog-ring-fg");
+  fg.setAttribute("cx", "34");
+  fg.setAttribute("cy", "34");
+  fg.setAttribute("r", String(RING_RADIUS));
+  fg.setAttribute("stroke-dasharray", RING_CIRCUMFERENCE.toFixed(2));
+  fg.setAttribute("stroke-dashoffset", RING_CIRCUMFERENCE.toFixed(2));
+
+  svg.append(bg, fg);
+  return { svg, fg };
 }
 
 function ensureTechTreeMounted(grid: HTMLElement): Map<TechId, TechNodeRefs> {
@@ -169,8 +222,8 @@ function ensureTechTreeMounted(grid: HTMLElement): Map<TechId, TechNodeRefs> {
     branchRow.className = "tech-branch-row";
 
     const header = document.createElement("div");
-    header.className = "tech-branch-header";
-    header.style.color = branch.color;
+    header.className = "tech-branch-tag";
+    header.style.setProperty("--branch-color", branch.color);
     header.textContent = branch.label;
 
     const nodesRow = document.createElement("div");
@@ -181,98 +234,45 @@ function ensureTechTreeMounted(grid: HTMLElement): Map<TechId, TechNodeRefs> {
     );
 
     for (const t of branchTechs) {
-      const card = document.createElement("div");
-      card.className = "tech-node";
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "tech-badge-node";
       card.dataset.techNode = t.id;
+      card.title = `${t.name}：${t.unlockSummary}`;
 
-      const top = document.createElement("div");
+      const medallion = document.createElement("span");
+      medallion.className = "tech-medallion";
 
-      const head = document.createElement("div");
-      head.style.display = "flex";
-      head.style.justifyContent = "space-between";
-      head.style.alignItems = "center";
-      head.style.gap = "6px";
+      const { svg: progSvg, fg: ringFg } = createMedallionProgressRing();
 
-      const title = document.createElement("span");
-      title.style.fontWeight = "800";
-      title.style.fontSize = "13px";
-      title.textContent = `${t.icon} ${t.name}`;
+      const iconEl = document.createElement("span");
+      iconEl.className = "tech-medallion-icon";
+      iconEl.setAttribute("aria-hidden", "true");
+      iconEl.textContent = t.icon;
 
-      const badgeEl = document.createElement("span");
-      badgeEl.className = "slot-badge mono";
-      head.append(title, badgeEl);
+      const sealEl = document.createElement("span");
+      sealEl.className = "tech-state-seal";
+      sealEl.setAttribute("aria-hidden", "true");
 
-      const unlockEl = document.createElement("div");
-      unlockEl.style.fontSize = "11px";
-      unlockEl.style.color = "var(--text)";
-      unlockEl.style.marginTop = "5px";
-      unlockEl.style.lineHeight = "1.45";
-      unlockEl.textContent = t.unlockSummary;
+      const countdownChip = document.createElement("span");
+      countdownChip.className = "tech-countdown-chip mono hidden";
 
-      const prereqEl = document.createElement("div");
-      prereqEl.style.fontSize = "10px";
-      prereqEl.style.color = "var(--text-dim)";
-      prereqEl.style.marginTop = "4px";
-      prereqEl.textContent =
-        t.prereqs.length > 0
-          ? `前置：${t.prereqs.map((id) => TECHS[id].name).join(" + ")}`
-          : "前置：无（初始可研）";
+      medallion.append(progSvg, iconEl, sealEl, countdownChip);
 
-      const costRow = document.createElement("div");
-      costRow.className = "tech-cost-row";
+      const nameEl = document.createElement("span");
+      nameEl.className = "tech-node-name";
+      nameEl.textContent = t.name;
 
-      const goldPill = document.createElement("span");
-      goldPill.className = "tech-cost-pill mono";
-      goldPill.textContent = `💰${t.costGold}G`;
-      costRow.appendChild(goldPill);
-
-      const itemPills: { itemId: ItemId; qty: number; el: HTMLSpanElement }[] = [];
-      for (const [itemId, qty] of Object.entries(t.costItems) as [ItemId, number][]) {
-        const pill = document.createElement("span");
-        pill.className = "tech-cost-pill mono";
-        pill.textContent = `${ITEMS[itemId].icon}${qty}${ITEMS[itemId].name}`;
-        costRow.appendChild(pill);
-        itemPills.push({ itemId, qty, el: pill });
-      }
-
-      const timePill = document.createElement("span");
-      timePill.className = "tech-cost-pill mono";
-      timePill.style.color = "var(--teal-light)";
-      timePill.textContent = `⏱${t.durationSec}s`;
-      costRow.appendChild(timePill);
-
-      top.append(head, unlockEl, prereqEl, costRow);
-
-      const bottom = document.createElement("div");
-
-      const progWrap = document.createElement("div");
-      progWrap.className = "bar-track hidden";
-      progWrap.style.width = "100%";
-      progWrap.style.height = "6px";
-      progWrap.style.marginBottom = "6px";
-      const progFill = document.createElement("div");
-      progFill.className = "bar-fill";
-      progFill.style.background = "var(--amber)";
-      progWrap.appendChild(progFill);
-
-      const btn = document.createElement("button");
-      btn.dataset.techId = t.id;
-      btn.className = "btn btn-sm";
-      btn.style.width = "100%";
-
-      bottom.append(progWrap, btn);
-      card.append(top, bottom);
+      card.append(medallion, nameEl);
       nodesRow.appendChild(card);
 
       cachedNodes.set(t.id, {
         def: t,
         card,
-        badgeEl,
-        goldPill,
-        itemPills,
-        progWrap,
-        progFill,
-        btn,
+        medallion,
+        sealEl,
+        ringFg,
+        countdownChip,
       });
     }
 
@@ -280,59 +280,127 @@ function ensureTechTreeMounted(grid: HTMLElement): Map<TechId, TechNodeRefs> {
     grid.appendChild(branchRow);
   }
 
+  if (!stageResizeObserver && typeof ResizeObserver !== "undefined") {
+    const stage = getEl("tech-tree-stage");
+    stageResizeObserver = new ResizeObserver(() => {
+      if (lastRenderedState && stage.offsetWidth > 0 && stage.offsetHeight > 0) {
+        redrawTechTreeLines(lastRenderedState);
+      }
+    });
+    stageResizeObserver.observe(stage);
+  }
+
   return cachedNodes;
 }
 
-function getEdgeStyle(
-  state: GameState,
-  fromId: TechId,
-  toId: TechId,
-): { stroke: string; marker: string; dashed: boolean } {
-  const fromDone = !!state.techs[fromId];
-  const toDone = !!state.techs[toId];
-  const toResearching = state.activeResearch?.techId === toId;
-
-  if (fromDone && toDone) {
-    return { stroke: "#3B7A57", marker: "url(#tech-arrow-teal)", dashed: false };
-  }
-  if (toResearching) {
-    return { stroke: "#C89B54", marker: "url(#tech-arrow-amber)", dashed: false };
-  }
-  if (fromDone) {
-    return { stroke: "#2E7D87", marker: "url(#tech-arrow-sky)", dashed: false };
-  }
-  return { stroke: "#9C8773", marker: "url(#tech-arrow-dim)", dashed: true };
+interface EdgeStyle {
+  readonly stroke: string;
+  readonly strokeWidth: string;
+  readonly marker: string;
+  readonly dashed: boolean;
+  readonly filter?: string;
+  readonly cssClass: string;
 }
 
-function createArrowDefs(): SVGDefsElement {
+function getEdgeStyle(state: GameState, fromId: TechId, toId: TechId): EdgeStyle {
+  const fromDone = !!state.techs[fromId];
+  const toStatus = getTechStatus(state, toId);
+
+  if (fromDone && toStatus === "completed") {
+    return {
+      stroke: "#F0C973",
+      strokeWidth: "2.6",
+      marker: "url(#tech-arrow-gold)",
+      dashed: false,
+      filter: "url(#bp-glow-gold)",
+      cssClass: "bp-edge bp-edge-completed",
+    };
+  }
+  if (toStatus === "researching") {
+    return {
+      stroke: "#4EE4F2",
+      strokeWidth: "2.8",
+      marker: "url(#tech-arrow-cyan)",
+      dashed: false,
+      filter: "url(#bp-glow-cyan)",
+      cssClass: "bp-edge bp-edge-researching",
+    };
+  }
+  if (toStatus === "available" || fromDone) {
+    return {
+      stroke: "#E3BE78",
+      strokeWidth: "2.2",
+      marker: "url(#tech-arrow-brass)",
+      dashed: false,
+      cssClass: toStatus === "available" ? "bp-edge bp-edge-available" : "bp-edge bp-edge-primed",
+    };
+  }
+  return {
+    stroke: "rgba(148, 172, 184, 0.45)",
+    strokeWidth: "1.8",
+    marker: "url(#tech-arrow-locked)",
+    dashed: true,
+    cssClass: "bp-edge bp-edge-locked",
+  };
+}
+
+function createSvgDefs(): SVGDefsElement {
   const defs = document.createElementNS(SVG_NS, "defs");
   const markers: readonly { id: string; color: string }[] = [
-    { id: "tech-arrow-teal", color: "#3B7A57" },
-    { id: "tech-arrow-amber", color: "#C89B54" },
-    { id: "tech-arrow-sky", color: "#2E7D87" },
-    { id: "tech-arrow-dim", color: "#9C8773" },
+    { id: "tech-arrow-gold", color: "#F0C973" },
+    { id: "tech-arrow-cyan", color: "#4EE4F2" },
+    { id: "tech-arrow-brass", color: "#E3BE78" },
+    { id: "tech-arrow-locked", color: "rgba(148, 172, 184, 0.65)" },
   ];
   for (const m of markers) {
     const marker = document.createElementNS(SVG_NS, "marker");
     marker.setAttribute("id", m.id);
     marker.setAttribute("viewBox", "0 0 10 10");
-    marker.setAttribute("refX", "8");
+    marker.setAttribute("refX", "7.5");
     marker.setAttribute("refY", "5");
     marker.setAttribute("markerWidth", "6");
     marker.setAttribute("markerHeight", "6");
     marker.setAttribute("orient", "auto");
 
     const poly = document.createElementNS(SVG_NS, "polygon");
-    poly.setAttribute("points", "0,1 9,5 0,9");
+    poly.setAttribute("points", "0,1.5 9,5 0,8.5");
     poly.setAttribute("fill", m.color);
     marker.appendChild(poly);
     defs.appendChild(marker);
   }
+
+  const glows: readonly { id: string; stdDeviation: string }[] = [
+    { id: "bp-glow-gold", stdDeviation: "2.2" },
+    { id: "bp-glow-cyan", stdDeviation: "2.8" },
+  ];
+  for (const g of glows) {
+    const filter = document.createElementNS(SVG_NS, "filter");
+    filter.setAttribute("id", g.id);
+    filter.setAttribute("x", "-25%");
+    filter.setAttribute("y", "-25%");
+    filter.setAttribute("width", "150%");
+    filter.setAttribute("height", "150%");
+
+    const blur = document.createElementNS(SVG_NS, "feGaussianBlur");
+    blur.setAttribute("stdDeviation", g.stdDeviation);
+    blur.setAttribute("result", "coloredBlur");
+
+    const merge = document.createElementNS(SVG_NS, "feMerge");
+    const m1 = document.createElementNS(SVG_NS, "feMergeNode");
+    m1.setAttribute("in", "coloredBlur");
+    const m2 = document.createElementNS(SVG_NS, "feMergeNode");
+    m2.setAttribute("in", "SourceGraphic");
+    merge.append(m1, m2);
+
+    filter.append(blur, merge);
+    defs.appendChild(filter);
+  }
+
   return defs;
 }
 
 /**
- * 重新计算并绘制科技树 SVG 前置连线（跨分支与跳列自动绕行不遮挡卡片）
+ * 重新计算并绘制炼金蓝图 SVG 前置连线（基于圆形徽章中心定位，跨分支与跳列自动绕行不穿节点）
  */
 export function redrawTechTreeLines(state: GameState): void {
   const stage = getEl("tech-tree-stage");
@@ -351,55 +419,63 @@ export function redrawTechTreeLines(state: GameState): void {
   svg.setAttribute("height", String(h));
 
   const frag = document.createDocumentFragment();
-  frag.appendChild(createArrowDefs());
+  frag.appendChild(createSvgDefs());
 
   for (const toDef of TECH_LIST) {
     const toRef = cachedNodes.get(toDef.id);
     if (!toRef) continue;
-    const toRect = toRef.card.getBoundingClientRect();
+    const toM = toRef.medallion.getBoundingClientRect();
+    const toCardRect = toRef.card.getBoundingClientRect();
 
     for (const fromId of toDef.prereqs) {
       const fromDef = TECHS[fromId];
       const fromRef = cachedNodes.get(fromId);
       if (!fromRef) continue;
-      const fromRect = fromRef.card.getBoundingClientRect();
+      const fromM = fromRef.medallion.getBoundingClientRect();
+      const fromCardRect = fromRef.card.getBoundingClientRect();
       const style = getEdgeStyle(state, fromId, toDef.id);
 
       let dAttr = "";
       if (fromDef.branch === toDef.branch && toDef.tier - fromDef.tier === 1) {
-        // 同分支相邻列：直线连接左右中心
-        const x1 = fromRect.right - stageRect.left;
-        const y1 = fromRect.top + fromRect.height / 2 - stageRect.top;
-        const x2 = toRect.left - stageRect.left - 2;
-        const y2 = toRect.top + toRect.height / 2 - stageRect.top;
+        // 同分支相邻列：左右徽章中心直线连接
+        const x1 = fromM.right - stageRect.left + 2;
+        const y1 = fromM.top + fromM.height / 2 - stageRect.top;
+        const x2 = toM.left - stageRect.left - 5;
+        const y2 = toM.top + toM.height / 2 - stageRect.top;
         const cx = (x1 + x2) / 2;
         dAttr = `M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`;
       } else if (fromDef.branch !== toDef.branch) {
-        // 跨分支前置（如 风力发电 -> 电气熔炼）：S 形平滑对角曲线
-        const x1 = fromRect.right - stageRect.left;
-        const y1 = fromRect.top + fromRect.height * 0.34 - stageRect.top;
-        const x2 = toRect.left - stageRect.left - 2;
-        const y2 = toRect.top + toRect.height * 0.68 - stageRect.top;
+        // 跨分支前置（如 风力发电 -> 电气熔炼）：列间隙平滑 S 形对角曲线
+        const x1 = fromM.right - stageRect.left + 1;
+        const y1 = fromM.top + fromM.height * 0.34 - stageRect.top;
+        const x2 = toM.left - stageRect.left - 5;
+        const y2 = toM.top + toM.height * 0.72 - stageRect.top;
         const dx = Math.max(24, (x2 - x1) * 0.55);
         dAttr = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
       } else {
-        // 同分支跨列跳过中间节点（火力发电 -> 电网储能）：从下方行间隙绕行避免穿过热能优化卡片
-        const x1 = fromRect.left + fromRect.width * 0.72 - stageRect.left;
-        const y1 = fromRect.bottom - stageRect.top;
-        const x2 = toRect.left + toRect.width * 0.28 - stageRect.left;
-        const y2 = toRect.bottom - stageRect.top + 2;
-        const archY = Math.max(y1, y2) + 18;
-        dAttr = `M ${x1} ${y1} C ${x1} ${archY}, ${x2} ${archY}, ${x2} ${y2}`;
+        // 同分支跳列（火力发电 -> 电网储能）：在行间隙顺畅下绕，绝不穿过热能优化徽章与文字
+        const x1 = fromM.right - stageRect.left + 1;
+        const y1 = fromM.top + fromM.height * 0.74 - stageRect.top;
+        const x2 = toM.left - stageRect.left - 5;
+        const y2 = toM.top + toM.height * 0.74 - stageRect.top;
+        const archY = Math.max(fromCardRect.bottom, toCardRect.bottom) - stageRect.top + 9;
+        const cornerDx = Math.min(44, Math.max(22, (x2 - x1) * 0.16));
+        dAttr = `M ${x1} ${y1} C ${x1 + cornerDx * 0.55} ${y1}, ${x1 + cornerDx * 0.45} ${archY}, ${x1 + cornerDx} ${archY} L ${x2 - cornerDx} ${archY} C ${x2 - cornerDx * 0.45} ${archY}, ${x2 - cornerDx * 0.55} ${y2}, ${x2} ${y2}`;
       }
 
       const path = document.createElementNS(SVG_NS, "path");
       path.setAttribute("d", dAttr);
       path.setAttribute("fill", "none");
+      path.setAttribute("class", style.cssClass);
       path.setAttribute("stroke", style.stroke);
-      path.setAttribute("stroke-width", "2.2");
+      path.setAttribute("stroke-width", style.strokeWidth);
+      path.setAttribute("stroke-linecap", "round");
       path.setAttribute("marker-end", style.marker);
       if (style.dashed) {
-        path.setAttribute("stroke-dasharray", "5 4");
+        path.setAttribute("stroke-dasharray", "5 5");
+      }
+      if (style.filter) {
+        path.setAttribute("filter", style.filter);
       }
       frag.appendChild(path);
     }
@@ -408,14 +484,134 @@ export function redrawTechTreeLines(state: GameState): void {
   svg.replaceChildren(frag);
 }
 
+function renderDetailCard(state: GameState, techId: TechId, isPaused: boolean): void {
+  const def = TECHS[techId];
+  const branch = TECH_BRANCHES.find((b) => b.id === def.branch);
+  const status = getTechStatus(state, def.id);
+  const prereqsMet = areTechPrereqsMet(state, def.id);
+  const affordable = canAffordTech(state, def.id);
+  const hasActive = state.activeResearch !== null;
+
+  getEl("tech-detail-title").textContent = `${def.icon} ${def.name}`;
+  const branchEl = getEl("tech-detail-branch");
+  branchEl.textContent = branch ? branch.label : def.branch;
+  if (branch) {
+    branchEl.style.borderColor = branch.color;
+    branchEl.style.color = branch.color;
+  }
+
+  const statusEl = getEl("tech-detail-status");
+  if (status === "completed") {
+    statusEl.className = "slot-badge slot-badge-teal mono";
+    statusEl.textContent = "✅ 已完成";
+  } else if (status === "researching") {
+    statusEl.className = "slot-badge slot-badge-amber mono";
+    statusEl.textContent = isPaused ? "⏸ 已暂停" : "⏳ 研发中";
+  } else if (status === "available") {
+    statusEl.className = "slot-badge slot-badge-amber mono";
+    statusEl.textContent = "✦ 可研发";
+  } else {
+    statusEl.className = "slot-badge mono";
+    statusEl.textContent = prereqsMet ? "✦ 可研发" : "🔒 未解锁";
+  }
+
+  getEl("tech-detail-time").textContent = `⏱ 耗时 ${def.durationSec}s`;
+  getEl("tech-detail-unlock").textContent = `${def.unlockSummary} · ${def.desc}`;
+
+  const prereqEl = getEl("tech-detail-prereqs");
+  if (def.prereqs.length === 0) {
+    prereqEl.textContent = "前置：无（初始可研）";
+    prereqEl.style.color = "var(--accent-green)";
+  } else {
+    const names = def.prereqs
+      .map((id) => `${state.techs[id] ? "✓" : "○"}${TECHS[id].name}`)
+      .join(" + ");
+    prereqEl.textContent = `前置：${names}`;
+    prereqEl.style.color = prereqsMet ? "var(--accent-green)" : "var(--ink-sub)";
+  }
+
+  // 仅当选中课题、状态或库存发生变化时重建消耗胶囊
+  const itemEntries = Object.entries(def.costItems) as [ItemId, number][];
+  const costSig = `${def.id}:${status}:${Math.floor(state.gold)}:${itemEntries
+    .map(([id, q]) => `${id}=${state.warehouse[id] || 0}/${q}`)
+    .join(",")}`;
+  if (costSig !== lastDetailCostSig) {
+    lastDetailCostSig = costSig;
+    const costsWrap = getEl("tech-detail-costs");
+    const frag = document.createDocumentFragment();
+
+    const goldPill = document.createElement("span");
+    const shortGold = status !== "completed" && state.gold < def.costGold;
+    goldPill.className = shortGold ? "tech-cost-pill tech-cost-short mono" : "tech-cost-pill mono";
+    goldPill.textContent = `💰 ${def.costGold}G`;
+    frag.appendChild(goldPill);
+
+    for (const [itemId, qty] of itemEntries) {
+      const owned = state.warehouse[itemId] || 0;
+      const lack = status !== "completed" && owned < qty;
+      const pill = document.createElement("span");
+      pill.className = lack ? "tech-cost-pill tech-cost-short mono" : "tech-cost-pill mono";
+      pill.textContent = `${ITEMS[itemId].icon} ${ITEMS[itemId].name}×${qty} (库:${owned})`;
+      frag.appendChild(pill);
+    }
+    costsWrap.replaceChildren(frag);
+  }
+
+  const progWrap = getEl("tech-detail-prog-wrap");
+  const progText = getEl("tech-detail-prog-text");
+  const progFill = getEl("tech-detail-prog-fill");
+  const actionBtn = getEl<HTMLButtonElement>("tech-detail-action-btn");
+  actionBtn.dataset.techId = def.id;
+
+  if (status === "completed") {
+    progWrap.classList.add("hidden");
+    actionBtn.className = "btn btn-sm tech-detail-btn";
+    actionBtn.disabled = true;
+    actionBtn.textContent = "✅ 已解锁生效";
+  } else if (status === "researching" && state.activeResearch) {
+    const pct = Math.min(
+      100,
+      (state.activeResearch.elapsedMs / state.activeResearch.durationMs) * 100,
+    );
+    const remSec = Math.max(
+      0,
+      Math.ceil((state.activeResearch.durationMs - state.activeResearch.elapsedMs) / 1000),
+    );
+    progWrap.classList.remove("hidden");
+    progText.textContent = isPaused
+      ? `⏸ 已暂停 · 剩余 ${remSec}s`
+      : `推演 ${Math.round(pct)}% · 剩余 ${remSec}s`;
+    progText.style.color = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
+    progFill.style.width = `${pct}%`;
+    progFill.style.background = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
+
+    actionBtn.className = "btn btn-sm btn-amber tech-detail-btn";
+    actionBtn.disabled = true;
+    actionBtn.textContent = isPaused ? "⏸ 研发暂停中" : `⏳ 研发中 (${remSec}s)`;
+  } else if (status === "available") {
+    progWrap.classList.add("hidden");
+    actionBtn.className = "btn btn-teal tech-detail-btn";
+    actionBtn.disabled = hasActive || !affordable;
+    actionBtn.textContent = hasActive ? "研究线忙碌中" : affordable ? "🔬 开始研发" : "资源不足";
+  } else {
+    progWrap.classList.add("hidden");
+    actionBtn.className = "btn btn-sm tech-detail-btn";
+    actionBtn.disabled = true;
+    actionBtn.textContent = "🔒 需先完成前置";
+  }
+}
+
 /**
- * 渲染【研究所】3×4 可视化科技树界面与倒计时进度条（就地更新不销毁按钮）
+ * 渲染【研究所】3×4 炼金工程蓝图科技树与下方课题详情卡（就地更新不销毁按钮）
  */
 export function renderResearch(state: GameState, isPaused: boolean = false): void {
+  lastRenderedState = state;
+  lastRenderedPaused = isPaused;
   syncResearchNpc(state, isPaused);
   const nodes = ensureTechTreeMounted(getEl("tech-tree-grid"));
+  const activeSelectedId = resolveSelectedTechId(state);
 
-  // 1. 顶部当前研发任务横幅
+  // 1. 蓝图顶栏研发状态条
   const bannerText = getEl("research-active-text");
   const bannerSec = getEl("research-active-sec");
   const bannerBar = getEl("research-active-bar");
@@ -431,47 +627,34 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
       (state.activeResearch.elapsedMs / state.activeResearch.durationMs) * 100,
     );
     bannerText.textContent = isPaused
-      ? `⏸️ 研发暂停中：${activeDef.icon} ${activeDef.name}`
-      : `🔬 正在研发：${activeDef.icon} ${activeDef.name}（${activeDef.unlockSummary}）`;
-    bannerText.style.color = isPaused ? "var(--accent-red)" : "var(--accent-amber)";
-    bannerSec.textContent = isPaused ? `剩余 ${remSec}s (已暂停)` : `剩余 ${remSec}s`;
-    bannerSec.style.color = isPaused ? "var(--accent-red)" : "var(--accent-amber)";
+      ? `⏸ 暂停：${activeDef.icon} ${activeDef.name}`
+      : `🔬 研发中：${activeDef.icon} ${activeDef.name}`;
+    bannerText.style.color = isPaused ? "#f59e9e" : "#7aeaf5";
+    bannerSec.textContent = isPaused ? `${remSec}s (暂停)` : `剩余 ${remSec}s`;
+    bannerSec.style.color = isPaused ? "#f59e9e" : "#f0c973";
     bannerBar.style.width = `${pct}%`;
-    bannerBar.style.background = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
+    bannerBar.style.background = isPaused ? "#d45d5d" : "#4ee4f2";
   } else {
-    bannerText.textContent = "当前无进行中的研发任务，请选择任意【可研发】节点启动研究";
-    bannerText.style.color = "var(--ink-sub)";
+    bannerText.textContent = "当前无进行中的研发任务，点击节点查看配方与启动研究";
+    bannerText.style.color = "rgba(232, 241, 244, 0.85)";
     bannerSec.textContent = "空闲";
-    bannerSec.style.color = "var(--accent-teal)";
+    bannerSec.style.color = "#8bdce4";
     bannerBar.style.width = "0%";
   }
 
-  // 2. 就地更新 12 个科技树节点状态
-  const hasActive = state.activeResearch !== null;
+  // 2. 就地更新 12 个蓝图圆形徽章节点状态
   for (const node of nodes.values()) {
     const t = node.def;
     const status = getTechStatus(state, t.id);
-    const prereqsMet = areTechPrereqsMet(state, t.id);
-    const affordable = canAffordTech(state, t.id);
+    const isSelected = t.id === activeSelectedId;
 
-    node.card.className = `tech-node tech-${status}`;
-    node.goldPill.classList.toggle(
-      "tech-cost-short",
-      status !== "completed" && state.gold < t.costGold,
-    );
-    for (const pill of node.itemPills) {
-      const lack = status !== "completed" && (state.warehouse[pill.itemId] || 0) < pill.qty;
-      pill.el.classList.toggle("tech-cost-short", lack);
-    }
+    node.card.className = `tech-badge-node tech-${status}${isSelected ? " tech-selected" : ""}`;
+    node.card.setAttribute("aria-pressed", isSelected ? "true" : "false");
 
     if (status === "completed") {
-      node.badgeEl.className = "slot-badge slot-badge-teal mono";
-      node.badgeEl.style.color = "";
-      node.badgeEl.textContent = "✅ 已研发";
-      node.progWrap.classList.add("hidden");
-      node.btn.className = "btn btn-sm";
-      node.btn.disabled = true;
-      node.btn.textContent = "已解锁生效";
+      node.sealEl.textContent = "✓";
+      node.ringFg.style.strokeDashoffset = "0";
+      node.countdownChip.classList.add("hidden");
     } else if (status === "researching" && state.activeResearch) {
       const pct = Math.min(
         100,
@@ -481,45 +664,55 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
         0,
         Math.ceil((state.activeResearch.durationMs - state.activeResearch.elapsedMs) / 1000),
       );
-      node.badgeEl.className = "slot-badge slot-badge-amber mono";
-      node.badgeEl.style.color = isPaused ? "var(--accent-red)" : "";
-      node.badgeEl.textContent = isPaused ? `⏸ ${remSec}s` : `⏳ ${remSec}s`;
-      node.progWrap.classList.remove("hidden");
-      node.progFill.style.width = `${pct}%`;
-      node.progFill.style.background = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
-      node.btn.className = "btn btn-sm btn-amber";
-      node.btn.disabled = true;
-      node.btn.textContent = isPaused ? "已暂停" : `研发中 (${remSec}s)`;
+      const offset = RING_CIRCUMFERENCE * (1 - pct / 100);
+      node.sealEl.textContent = isPaused ? "⏸" : "⏳";
+      node.ringFg.style.strokeDashoffset = offset.toFixed(2);
+      node.ringFg.style.stroke = isPaused ? "#e06c6c" : "#4ee4f2";
+      node.countdownChip.textContent = isPaused ? `⏸ ${remSec}s` : `${remSec}s`;
+      node.countdownChip.classList.remove("hidden");
     } else if (status === "available") {
-      node.badgeEl.className = "slot-badge mono";
-      node.badgeEl.style.color = "var(--accent-teal)";
-      node.badgeEl.textContent = "可研发";
-      node.progWrap.classList.add("hidden");
-      node.btn.className = "btn btn-sm btn-teal";
-      node.btn.disabled = hasActive || !affordable;
-      node.btn.textContent = hasActive ? "研究线忙碌中" : affordable ? "开始研发" : "资源不足";
+      node.sealEl.textContent = "✦";
+      node.ringFg.style.strokeDashoffset = RING_CIRCUMFERENCE.toFixed(2);
+      node.countdownChip.classList.add("hidden");
     } else {
-      node.badgeEl.className = "slot-badge mono";
-      node.badgeEl.style.color = "var(--ink-sub)";
-      node.badgeEl.textContent = prereqsMet ? "可研发" : "🔒 未解锁";
-      node.progWrap.classList.add("hidden");
-      node.btn.className = "btn btn-sm";
-      node.btn.disabled = true;
-      node.btn.textContent = "需先完成前置";
+      node.sealEl.textContent = "🔒";
+      node.ringFg.style.strokeDashoffset = RING_CIRCUMFERENCE.toFixed(2);
+      node.countdownChip.classList.add("hidden");
     }
   }
 
+  // 3. 刷新下方羊皮纸详情卡与 SVG 连线
+  renderDetailCard(state, activeSelectedId, isPaused);
   redrawTechTreeLines(state);
 }
 
 /**
- * 绑定研究所科技节点点击启动事件
+ * 绑定研究所蓝图节点选中与详情卡「开始研发」事件
  */
 export function bindResearchEvents(handlers: { onStartResearch: (id: TechId) => void }): void {
   getEl("tech-tree-grid").addEventListener("click", (e) => {
-    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tech-id]");
-    if (!btn || btn.disabled) return;
+    const nodeBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tech-node]");
+    if (!nodeBtn) return;
+    const id = nodeBtn.dataset.techNode as TechId | undefined;
+    if (!id || !TECHS[id]) return;
+
+    selectedTechId = id;
+    for (const [nodeId, refs] of cachedNodes.entries()) {
+      const isSelected = nodeId === id;
+      refs.card.classList.toggle("tech-selected", isSelected);
+      refs.card.setAttribute("aria-pressed", isSelected ? "true" : "false");
+    }
+    if (lastRenderedState) {
+      renderDetailCard(lastRenderedState, id, lastRenderedPaused);
+    }
+  });
+
+  getEl("tech-detail-action-btn").addEventListener("click", () => {
+    const btn = getEl<HTMLButtonElement>("tech-detail-action-btn");
+    if (btn.disabled) return;
     const id = btn.dataset.techId as TechId | undefined;
-    if (id) handlers.onStartResearch(id);
+    if (id && TECHS[id]) {
+      handlers.onStartResearch(id);
+    }
   });
 }

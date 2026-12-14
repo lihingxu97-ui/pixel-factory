@@ -293,24 +293,24 @@ function getEdgeStyle(
   const toResearching = state.activeResearch?.techId === toId;
 
   if (fromDone && toDone) {
-    return { stroke: "#2dd4bf", marker: "url(#tech-arrow-teal)", dashed: false };
+    return { stroke: "#3B7A57", marker: "url(#tech-arrow-teal)", dashed: false };
   }
   if (toResearching) {
-    return { stroke: "#fbbf24", marker: "url(#tech-arrow-amber)", dashed: false };
+    return { stroke: "#C89B54", marker: "url(#tech-arrow-amber)", dashed: false };
   }
   if (fromDone) {
-    return { stroke: "#38bdf8", marker: "url(#tech-arrow-sky)", dashed: false };
+    return { stroke: "#2E7D87", marker: "url(#tech-arrow-sky)", dashed: false };
   }
-  return { stroke: "#475569", marker: "url(#tech-arrow-dim)", dashed: true };
+  return { stroke: "#9C8773", marker: "url(#tech-arrow-dim)", dashed: true };
 }
 
 function createArrowDefs(): SVGDefsElement {
   const defs = document.createElementNS(SVG_NS, "defs");
   const markers: readonly { id: string; color: string }[] = [
-    { id: "tech-arrow-teal", color: "#2dd4bf" },
-    { id: "tech-arrow-amber", color: "#fbbf24" },
-    { id: "tech-arrow-sky", color: "#38bdf8" },
-    { id: "tech-arrow-dim", color: "#475569" },
+    { id: "tech-arrow-teal", color: "#3B7A57" },
+    { id: "tech-arrow-amber", color: "#C89B54" },
+    { id: "tech-arrow-sky", color: "#2E7D87" },
+    { id: "tech-arrow-dim", color: "#9C8773" },
   ];
   for (const m of markers) {
     const marker = document.createElementNS(SVG_NS, "marker");
@@ -433,16 +433,16 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
     bannerText.textContent = isPaused
       ? `⏸️ 研发暂停中：${activeDef.icon} ${activeDef.name}`
       : `🔬 正在研发：${activeDef.icon} ${activeDef.name}（${activeDef.unlockSummary}）`;
-    bannerText.style.color = isPaused ? "#fda4af" : "var(--amber-light)";
+    bannerText.style.color = isPaused ? "var(--accent-red)" : "var(--accent-amber)";
     bannerSec.textContent = isPaused ? `剩余 ${remSec}s (已暂停)` : `剩余 ${remSec}s`;
-    bannerSec.style.color = isPaused ? "#fda4af" : "var(--amber-light)";
+    bannerSec.style.color = isPaused ? "var(--accent-red)" : "var(--accent-amber)";
     bannerBar.style.width = `${pct}%`;
-    bannerBar.style.background = isPaused ? "#fb7185" : "var(--amber)";
+    bannerBar.style.background = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
   } else {
     bannerText.textContent = "当前无进行中的研发任务，请选择任意【可研发】节点启动研究";
-    bannerText.style.color = "var(--text-muted)";
+    bannerText.style.color = "var(--ink-sub)";
     bannerSec.textContent = "空闲";
-    bannerSec.style.color = "var(--teal-light)";
+    bannerSec.style.color = "var(--accent-teal)";
     bannerBar.style.width = "0%";
   }
 
@@ -466,6 +466,7 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
 
     if (status === "completed") {
       node.badgeEl.className = "slot-badge slot-badge-teal mono";
+      node.badgeEl.style.color = "";
       node.badgeEl.textContent = "✅ 已研发";
       node.progWrap.classList.add("hidden");
       node.btn.className = "btn btn-sm";
@@ -481,16 +482,17 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
         Math.ceil((state.activeResearch.durationMs - state.activeResearch.elapsedMs) / 1000),
       );
       node.badgeEl.className = "slot-badge slot-badge-amber mono";
+      node.badgeEl.style.color = isPaused ? "var(--accent-red)" : "";
       node.badgeEl.textContent = isPaused ? `⏸ ${remSec}s` : `⏳ ${remSec}s`;
       node.progWrap.classList.remove("hidden");
       node.progFill.style.width = `${pct}%`;
-      node.progFill.style.background = isPaused ? "#fb7185" : "var(--amber)";
+      node.progFill.style.background = isPaused ? "var(--accent-red)" : "var(--accent-teal)";
       node.btn.className = "btn btn-sm btn-amber";
       node.btn.disabled = true;
       node.btn.textContent = isPaused ? "已暂停" : `研发中 (${remSec}s)`;
     } else if (status === "available") {
       node.badgeEl.className = "slot-badge mono";
-      node.badgeEl.style.color = "#38bdf8";
+      node.badgeEl.style.color = "var(--accent-teal)";
       node.badgeEl.textContent = "可研发";
       node.progWrap.classList.add("hidden");
       node.btn.className = "btn btn-sm btn-teal";
@@ -498,7 +500,7 @@ export function renderResearch(state: GameState, isPaused: boolean = false): voi
       node.btn.textContent = hasActive ? "研究线忙碌中" : affordable ? "开始研发" : "资源不足";
     } else {
       node.badgeEl.className = "slot-badge mono";
-      node.badgeEl.style.color = "var(--text-dim)";
+      node.badgeEl.style.color = "var(--ink-sub)";
       node.badgeEl.textContent = prereqsMet ? "可研发" : "🔒 未解锁";
       node.progWrap.classList.add("hidden");
       node.btn.className = "btn btn-sm";

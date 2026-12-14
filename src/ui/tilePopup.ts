@@ -149,7 +149,7 @@ export function createTilePopupController(): TilePopupController {
 
           const barFillEl = document.createElement("div");
           barFillEl.className = "bar-fill";
-          barFillEl.style.background = "#f97316";
+          barFillEl.style.background = "var(--brass-main)";
           trackEl.appendChild(barFillEl);
 
           bodyEl.append(infoEl, trackEl);

@@ -179,7 +179,7 @@ function ensureBuyCardsMounted(container: HTMLElement): BuyCardRefs[] {
 
     const lockEl = document.createElement("div");
     lockEl.style.fontSize = "11px";
-    lockEl.style.color = "#fda4af";
+    lockEl.style.color = "var(--accent-red)";
     lockEl.style.marginTop = "6px";
     if (entry.requiredTech) {
       lockEl.textContent = `🔒 需在【研究所】研发【${TECHS[entry.requiredTech].name}】后开放购买`;

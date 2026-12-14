@@ -131,7 +131,8 @@ function createSlotEntry(
     leftSpan.textContent = `${def.icon} ${def.name}`;
     const rightSpan = document.createElement("span");
     rightSpan.className = "mono";
-    rightSpan.style.color = def.id === "basic_warehouse" ? "#0f172a" : "var(--amber-light)";
+    rightSpan.style.color =
+      def.id === "basic_warehouse" ? "var(--ink-on-wood)" : "var(--accent-amber)";
     btn.append(leftSpan, rightSpan);
 
     actions.appendChild(btn);
@@ -153,7 +154,7 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
         if (item.rightEl) {
           if (!unlocked) {
             item.rightEl.textContent = `🔒 需【${reqName}】`;
-            item.rightEl.style.color = "#fda4af";
+            item.rightEl.style.color = "var(--accent-red)";
           } else {
             const tag = def.warehouseCapBonus
               ? `+${def.warehouseCapBonus}库容`
@@ -164,7 +165,7 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
                   : `${def.batteryCapKws}kW·s`;
             item.rightEl.textContent = `${def.cost}G · ${tag}`;
             item.rightEl.style.color =
-              def.id === "basic_warehouse" ? "#0f172a" : "var(--amber-light)";
+              def.id === "basic_warehouse" ? "var(--ink-on-wood)" : "var(--accent-amber)";
           }
         }
       }

@@ -39,6 +39,8 @@ import { getEl } from "./ui/dom";
 import { bindFacilitiesEvents, renderFacilities } from "./ui/facilities";
 import {
   bindHudEvents,
+  type DockNavId,
+  dockNavToTabId,
   updateHUD,
   updateNavTabs,
   updatePauseButton,
@@ -82,8 +84,15 @@ if (!ctx) {
 canvas.width = GRID_W * TILE_SIZE;
 canvas.height = GRID_H * TILE_SIZE;
 
+const canvasStageEl = getEl<HTMLElement>("prod-canvas-stage");
+const canvasHeaderEl = getEl<HTMLElement>("prod-canvas-header");
+const toolboxEl = getEl<HTMLElement>("prod-toolbox");
+const toggleToolboxBtn = getEl<HTMLButtonElement>("btn-toggle-toolbox");
+const prodViewEl = getEl<HTMLElement>("view-production");
+
 // 核心状态与 UI 运行态（默认选中开局已解锁的手动土炉）
 let state = createStarterGameState();
+let activeNav: DockNavId = "production";
 let activeTab: TabId = "production";
 let activeCat: BuildingCategory = "prod";
 let selectedTool: ToolId = "manual_furnace";
@@ -92,6 +101,7 @@ let isPaused = false;
 let speedMult: SpeedMultiplier = 1;
 let hoverCell: GridPos | null = null;
 let lastCompletedTechCount = getCompletedTechCount(state);
+let isToolboxCollapsed = false;
 
 const modal = createModalController();
 const social = createSocialController();
@@ -110,6 +120,26 @@ const renderController = createCanvasRenderController(
   }),
 );
 
+/**
+ * 根据生产区安全区实时尺寸按整格像素比例缩放 16:10 棋盘，保证缩放后点击定位 100% 精确
+ */
+function fitFactoryCanvas(): void {
+  if (activeTab !== "production") return;
+  const stageStyle = getComputedStyle(canvasStageEl);
+  const padL = parseFloat(stageStyle.paddingLeft) || 0;
+  const padR = parseFloat(stageStyle.paddingRight) || 0;
+  const availW = Math.max(320, canvasStageEl.clientWidth - padL - padR - 48);
+  const headerH = canvasHeaderEl.offsetHeight || 28;
+  const availH = Math.max(200, canvasStageEl.clientHeight - headerH - 54);
+
+  const tilePx = Math.max(
+    20,
+    Math.floor(Math.min(availW / GRID_W, availH / GRID_H, TILE_SIZE * 1.8)),
+  );
+  canvas.style.width = `${tilePx * GRID_W}px`;
+  canvas.style.height = `${tilePx * GRID_H}px`;
+}
+
 function refreshActiveTab(): void {
   if (activeTab === "facilities") renderFacilities(state);
   else if (activeTab === "market") renderMarket(state);
@@ -124,24 +154,27 @@ function refreshOverlays(): void {
   }
 }
 
-function switchTab(tab: TabId): void {
-  activeTab = tab;
-  updateNavTabs(activeTab);
-  if (tab === "production") {
+function switchTab(nav: DockNavId): void {
+  activeNav = nav;
+  activeTab = dockNavToTabId(nav);
+  updateNavTabs(activeNav);
+  if (activeTab === "production") {
+    fitFactoryCanvas();
+    requestAnimationFrame(() => fitFactoryCanvas());
     renderController.start();
     updateStatusBadge(isPaused, activeTab);
   } else {
     renderController.stop();
     updateStatusBadge(isPaused, activeTab);
-    if (tab === "market") {
+    if (activeTab === "market") {
       onEnterMarket();
-    } else if (tab === "research") {
+    } else if (activeTab === "research") {
       onEnterResearch(state, isPaused);
-    } else if (tab === "social") {
+    } else if (activeTab === "social") {
       social.onEnterSocial(state);
     }
     refreshActiveTab();
-    if (tab === "research") {
+    if (activeTab === "research") {
       requestAnimationFrame(() => redrawTechTreeLines(state));
     }
   }
@@ -499,8 +532,25 @@ social.bindEvents({
   },
 });
 
+toggleToolboxBtn.addEventListener("click", () => {
+  isToolboxCollapsed = !isToolboxCollapsed;
+  toolboxEl.classList.toggle("prod-toolbox-collapsed", isToolboxCollapsed);
+  prodViewEl.classList.toggle("prod-stage-expanded", isToolboxCollapsed);
+  toggleToolboxBtn.textContent = isToolboxCollapsed ? "▶" : "◀";
+  fitFactoryCanvas();
+  setTimeout(fitFactoryCanvas, 240);
+});
+
+canvasStageEl.addEventListener("transitionend", (e) => {
+  if (e.propertyName === "padding-left") {
+    fitFactoryCanvas();
+  }
+});
+
 window.addEventListener("resize", () => {
-  if (activeTab === "research") {
+  if (activeTab === "production") {
+    fitFactoryCanvas();
+  } else if (activeTab === "research") {
     redrawTechTreeLines(state);
   }
 });
@@ -538,6 +588,7 @@ setInterval(() => {
 // 初始化界面并启动生产区渲染循环
 initMarketScene();
 initResearchScene();
+updateNavTabs(activeNav);
 renderCategoryTabs(activeCat);
 renderToolList(state, activeCat, selectedTool);
 updateDirIndicator(currentDir);
@@ -545,4 +596,6 @@ updatePauseButton(isPaused);
 updateSpeedButton(speedMult);
 updateHUD(state, isPaused);
 updateStatusBadge(isPaused, activeTab);
+fitFactoryCanvas();
+requestAnimationFrame(() => fitFactoryCanvas());
 renderController.start();

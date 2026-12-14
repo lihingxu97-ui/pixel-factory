@@ -3,8 +3,12 @@ import { GRID_H, GRID_W } from "../data/config";
 
 function getCellFromEvent(canvas: HTMLCanvasElement, e: MouseEvent): GridPos | null {
   const rect = canvas.getBoundingClientRect();
-  const x = Math.floor(((e.clientX - rect.left) / rect.width) * GRID_W);
-  const y = Math.floor(((e.clientY - rect.top) / rect.height) * GRID_H);
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const relX = e.clientX - rect.left;
+  const relY = e.clientY - rect.top;
+  if (relX < 0 || relY < 0 || relX >= rect.width || relY >= rect.height) return null;
+  const x = Math.floor((relX / rect.width) * GRID_W);
+  const y = Math.floor((relY / rect.height) * GRID_H);
   if (x < 0 || x >= GRID_W || y < 0 || y >= GRID_H) return null;
   return { x, y };
 }

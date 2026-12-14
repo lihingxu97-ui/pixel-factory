@@ -3,724 +3,524 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>像素工坊：供应链物语 v0.5</title>
+    <title>像素工坊：供应链物语 v0.5 · 炼金手账风</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
   <body>
-    <!-- 顶部 HUD -->
-    <header>
-      <div class="wrap">
-        <div class="hud-row">
-          <div class="hud-group">
-            <div class="brand">
-              <span style="font-size: 22px">🏭</span>
-              <div>
-                <h1>
-                  像素工坊：供应链物语
-                  <span style="font-size: 11px; color: var(--teal-light)">v0.5</span>
-                </h1>
-                <div class="brand-sub">可视化科技树 · 全局电力 · 定量物流 · 统一交易区</div>
-              </div>
-            </div>
-
-            <div class="stat-pill">
-              <span style="font-size: 15px">💰</span>
-              <div>
-                <div class="stat-label">资金</div>
-                <div id="hud-gold" class="stat-val mono">500G</div>
-              </div>
-            </div>
-
-            <!-- 全局仓库容量进度条 -->
-            <div
-              id="hud-wh-pill"
-              class="stat-pill"
-              title="仓库满时成品出口亮红灯并堵塞产线，可前往交易区卖货或前往工坊设施建造仓库扩容"
-            >
-              <span style="font-size: 15px">📦</span>
-              <div>
-                <div
-                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
-                >
-                  <span style="font-weight: 700">仓库</span>
-                  <span
-                    id="hud-wh-text"
-                    class="mono"
-                    style="font-weight: 800; color: var(--teal-light)"
-                    >25 / 30</span
-                  >
-                </div>
-                <div class="bar-track" style="width: 100px">
-                  <div id="hud-wh-bar" class="bar-fill" style="width: 83%"></div>
-                </div>
-              </div>
-            </div>
-
-            <!-- 全局电力与蓄电池电量条 -->
-            <div
-              id="hud-power-pill"
-              class="stat-pill"
-              style="cursor: pointer"
-              title="点击前往【工坊设施】管理发电机与蓄电池；欠电时电动机器按 实际供电/总需求 降速"
-            >
-              <span style="font-size: 15px">⚡</span>
-              <div>
-                <div
-                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
-                >
-                  <span style="font-weight: 700">电力</span>
-                  <span
-                    id="hud-power-text"
-                    class="mono"
-                    style="font-weight: 800; color: var(--teal-light)"
-                    >0/0kW</span
-                  >
-                </div>
-                <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px">
-                  <div class="bar-track" style="width: 72px; margin-top: 0">
-                    <div
-                      id="hud-bat-bar"
-                      class="bar-fill"
-                      style="width: 0%; background: #38bdf8"
-                    ></div>
-                  </div>
-                  <span
-                    id="hud-bat-text"
-                    class="mono"
-                    style="font-size: 10px; color: var(--text-muted)"
-                    >🔋无电池</span
-                  >
-                </div>
-              </div>
-            </div>
-
-            <!-- 研究所研发进度条 -->
-            <div
-              id="hud-research-pill"
-              class="stat-pill"
-              style="cursor: pointer"
-              title="点击前往【研究所】查看 3×4 可视化科技树"
-            >
-              <span style="font-size: 15px">🔬</span>
-              <div>
-                <div
-                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
-                >
-                  <span id="hud-research-text" style="font-weight: 700">无研发任务</span>
-                  <span id="hud-research-sec" class="mono" style="color: var(--text-muted)"
-                    >0/12</span
-                  >
-                </div>
-                <div class="bar-track" style="width: 104px">
-                  <div
-                    id="hud-research-bar"
-                    class="bar-fill"
-                    style="width: 0%; background: #38bdf8"
-                  ></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="stat-pill">
-              <span style="font-size: 15px">📅</span>
-              <div>
-                <div
-                  style="display: flex; justify-content: space-between; gap: 8px; font-size: 11px"
-                >
-                  <span id="hud-date" style="font-weight: 700">第1年 1月</span>
-                  <span id="hud-month-sec" class="mono" style="color: var(--text-muted)">60s</span>
-                </div>
-                <div class="bar-track" style="width: 80px">
-                  <div id="hud-month-bar" class="bar-fill" style="width: 0%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="hud-group">
-            <div id="status-badge" class="status-badge status-on mono">
-              <span
-                id="status-dot"
-                class="dot dot-pulse"
-                style="background: var(--teal-light)"
-              ></span>
-              <span id="status-text">⚡ 渲染中 (Canvas ON)</span>
-              <span style="opacity: 0.4">|</span>
-              <span id="hud-ipm" style="color: var(--amber-light)">0 件/分</span>
-            </div>
-
-            <button id="btn-pause" class="btn btn-amber" title="空格键 Space 快捷暂停/继续">
-              ⏸️ 暂停 (Space)
-            </button>
-            <button id="btn-speed" class="btn mono">⏩ 1x</button>
-            <button id="btn-reset" class="btn btn-rose">↺ 重置</button>
-          </div>
-        </div>
-
-        <!-- 爆仓紧急告警横幅 -->
-        <div
-          id="wh-full-banner"
-          class="hidden"
-          style="
-            margin-top: 6px;
-            background: rgba(136, 19, 55, 0.65);
-            border: 1px solid var(--rose);
-            border-radius: 6px;
-            padding: 5px 10px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 8px;
-            font-size: 12px;
-            color: #fecdd3;
-          "
-        >
-          <span>
-            🚨
-            <b>仓库已满！</b
-            >成品出口已亮红灯拒收，产线正在向后堵塞。请出售货物或前往【工坊设施】建造仓库扩容！
-          </span>
-          <div style="display: flex; gap: 6px">
-            <button id="btn-goto-market" class="btn btn-sm btn-amber">📦 前往交易区</button>
-            <button id="btn-goto-facilities" class="btn btn-sm btn-teal">🏗️ 工坊设施扩容</button>
-          </div>
-        </div>
-
-        <!-- 引导目标条 -->
-        <div class="milestone-bar">
-          <div style="display: flex; align-items: center; gap: 8px">
-            <span class="milestone-tag">当前目标</span>
-            <span id="milestone-text" style="color: #fde68a">
-              1. 点击棋盘上的【手动土炉】冶炼铁锭，再前往【交易区】卖出铁锭赚取启动资金！
-            </span>
-          </div>
-          <span
-            id="milestone-step"
-            class="mono"
-            style="color: var(--amber-light); font-weight: 700; white-space: nowrap"
+    <!-- ==================== 底层：全屏锁死游戏主舞台 ==================== -->
+    <main id="game-stage" class="game-stage">
+      <!-- ==================== 1. 生产区（全屏棋盘 + 左侧可折叠工坊建筑抽屉） ==================== -->
+      <section id="view-production" class="stage-view prod-stage">
+        <!-- 左侧可折叠炼金工坊建造面板 -->
+        <aside id="prod-toolbox" class="panel parchment-ornate prod-toolbox">
+          <button
+            id="btn-toggle-toolbox"
+            class="toolbox-toggle"
+            type="button"
+            title="折叠 / 展开工坊建筑录"
+            aria-label="折叠或展开建筑列表"
           >
-            阶段 1/4
-          </span>
-        </div>
-      </div>
-    </header>
+            ◀
+          </button>
 
-    <!-- 6大导航标签 -->
-    <nav>
-      <div class="wrap nav-inner">
-        <button id="tab-production" data-tab="production" class="nav-tab active">🏭 生产区</button>
-        <button id="tab-facilities" data-tab="facilities" class="nav-tab">🏗️ 工坊设施</button>
-        <button id="tab-market" data-tab="market" class="nav-tab">📦 交易区</button>
-        <button id="tab-contracts" data-tab="contracts" class="nav-tab">📜 大宗与地产</button>
-        <button id="tab-research" data-tab="research" class="nav-tab">🔬 研究所</button>
-        <button id="tab-social" data-tab="social" class="nav-tab">💬 商会客厅</button>
-      </div>
-    </nav>
-
-    <!-- 主内容区 -->
-    <main class="wrap">
-      <!-- ==================== 1. 生产区 ==================== -->
-      <section id="view-production" class="prod-layout">
-        <!-- 左侧 3 大分类建筑目录 -->
-        <div style="display: flex; flex-direction: column; gap: 10px">
-          <div class="panel" style="padding: 10px">
-            <div
-              style="
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                margin-bottom: 8px;
-              "
-            >
-              <span style="font-weight: 800; color: var(--amber-light); font-size: 13px">
-                🛠️ 生产网格建筑目录
-              </span>
-              <button id="btn-rotate" class="btn btn-sm" title="按 R 键旋转方向">
-                旋转 (R):
-                <span id="hud-dir" class="mono" style="color: var(--amber-light); font-size: 13px"
-                  >→</span
+          <div class="toolbox-scroll">
+            <div class="toolbox-section">
+              <div class="toolbox-head">
+                <span
+                  class="serif-title"
+                  style="font-size: 14px; font-weight: 800; color: var(--ink-main)"
                 >
-              </button>
-            </div>
-
-            <div class="cat-tabs">
-              <button id="cat-io" data-cat="io" class="cat-tab active">进出口</button>
-              <button id="cat-belt" data-cat="belt" class="cat-tab">传送带</button>
-              <button id="cat-prod" data-cat="prod" class="cat-tab">生产建筑</button>
-            </div>
-
-            <div id="tool-list" class="tool-list"></div>
-
-            <div
-              style="
-                margin-top: 10px;
-                padding-top: 8px;
-                border-top: 1px solid var(--border);
-                display: flex;
-                gap: 6px;
-              "
-            >
-              <button id="btn-demolish" class="btn btn-sm" style="flex: 1">
-                🗑️ 拆除工具 (100%返还)
-              </button>
-              <button id="btn-clear" class="btn btn-sm btn-rose">清空</button>
-            </div>
-          </div>
-
-          <!-- 格子检查器 -->
-          <div class="panel" style="padding: 10px">
-            <div
-              style="
-                font-weight: 700;
-                color: var(--teal-light);
-                font-size: 12px;
-                margin-bottom: 5px;
-              "
-            >
-              🔍 格子检查器与操作指南
-            </div>
-            <div
-              id="tile-inspector"
-              style="font-size: 12px; color: var(--text-muted); min-height: 76px"
-            >
-              移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
-            </div>
-            <div
-              style="
-                margin-top: 8px;
-                padding-top: 6px;
-                border-top: 1px solid #262b40;
-                font-size: 11px;
-                color: var(--text-dim);
-                line-height: 1.6;
-              "
-            >
-              • 点击棋盘上的
-              <b style="color: var(--amber-light)">手动土炉 / 原料进口</b> 可弹出快捷操作菜单<br />
-              • <b style="color: var(--teal-light)">青色 IN</b> = 入口方位，<b
-                style="color: var(--amber-light)"
-                >琥珀 OUT</b
-              >
-              = 出口方位<br />
-              • <b style="color: var(--text-muted)">Space</b> 暂停规划 ·
-              <b style="color: var(--text-muted)">R 键</b> 旋转 ·
-              <b style="color: var(--text-muted)">右键</b> 整座拆除
-            </div>
-          </div>
-        </div>
-
-        <!-- 右侧 16x10 Canvas 工厂棋盘 -->
-        <div class="panel canvas-panel">
-          <div class="canvas-header">
-            <span>
-              工厂棋盘 <b class="mono" style="color: var(--text)">16 × 10</b>（每格 44px ·
-              纯网格无物理引擎）
-            </span>
-            <div style="display: flex; gap: 12px; font-size: 11px">
-              <span>
-                传送带速度:
-                <b id="quick-belt-spd" class="mono" style="color: var(--teal-light)">1.60s/格</b>
-              </span>
-              <span>
-                工坊设施:
-                <b id="quick-fac-cnt" class="mono" style="color: var(--amber-light)"
-                  >仓0/4 · 电0/4</b
-                >
-              </span>
-            </div>
-          </div>
-          <div id="canvas-wrap">
-            <canvas id="factory-canvas" width="704" height="440"></canvas>
-          </div>
-
-          <!-- 棋盘建筑快捷操作菜单（手动土炉 / 原料进口） -->
-          <div id="tile-popup" class="panel tile-popup hidden">
-            <div class="tp-header">
-              <span id="tile-popup-title" style="font-weight: 800; color: var(--amber-light)">
-                快捷操作
-              </span>
-              <button id="tile-popup-close" class="btn btn-sm">✕ 关闭</button>
-            </div>
-            <div id="tile-popup-body" class="tp-body"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 1.5 工坊设施（独立槽位面板） ==================== -->
-      <section
-        id="view-facilities"
-        class="hidden"
-        style="display: flex; flex-direction: column; gap: 12px"
-      >
-        <div class="panel" style="padding: 14px">
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              justify-content: space-between;
-              align-items: center;
-              gap: 8px;
-              margin-bottom: 10px;
-            "
-          >
-            <div>
-              <h2 style="font-size: 15px; color: var(--teal-light)">
-                📦 仓储区槽位
-                <span class="size-tag mono" style="margin-left: 6px">
-                  主建筑 <span id="fac-main-lv">Lv.1</span>
+                  🛠️ 炼金工坊建筑录
                 </span>
-              </h2>
-              <p
-                id="fac-storage-meta"
-                style="font-size: 12px; color: var(--text-muted); margin-top: 3px"
-              >
-                已用 0 / 4 槽
-              </p>
-            </div>
-            <span style="font-size: 11px; color: var(--text-dim)">
-              已移出生产网格，不占用 16×10 产线空间（后续升级主建筑可扩展槽位上限）
-            </span>
-          </div>
-          <div id="storage-slots-grid" class="facility-grid"></div>
-        </div>
-
-        <div class="panel" style="padding: 14px">
-          <div style="margin-bottom: 10px">
-            <h2 style="font-size: 15px; color: var(--amber-light)">⚡ 能源区槽位与全局电网</h2>
-            <p
-              id="fac-energy-meta"
-              style="font-size: 12px; color: var(--teal-light); margin-top: 3px"
-            >
-              已用 0 / 4 槽
-            </p>
-          </div>
-          <div id="energy-slots-grid" class="facility-grid"></div>
-        </div>
-      </section>
-
-      <!-- ==================== 2. 交易区（采购 + 现货出售） ==================== -->
-      <section
-        id="view-market"
-        class="scene-view hidden"
-        style="display: flex; flex-direction: column; gap: 12px"
-      >
-        <!-- 交易所掌柜陆怀安立绘与成交状态条（路径由 src/data/npc.ts 外置注入） -->
-        <div class="panel npc-banner">
-          <div class="npc-banner-stage">
-            <img
-              id="market-npc-portrait"
-              class="npc-banner-portrait"
-              alt="交易所掌柜陆怀安立绘"
-              draggable="false"
-            />
-          </div>
-          <div class="npc-banner-body">
-            <div class="npc-banner-head">
-              <div class="npc-banner-identity">
-                <span id="market-npc-title" class="npc-title-tag npc-title-amber"></span>
-                <span id="market-npc-name" class="npc-banner-name"></span>
-                <span id="market-npc-en" class="npc-banner-en"></span>
+                <button id="btn-rotate" class="btn btn-sm" title="按 R 键旋转方向">
+                  旋转 (R):
+                  <span
+                    id="hud-dir"
+                    class="mono"
+                    style="color: var(--accent-amber); font-size: 13px"
+                    >→</span
+                  >
+                </button>
               </div>
-              <span id="market-npc-mood" class="slot-badge mono npc-mood-normal">营业中</span>
-            </div>
-            <div class="npc-speech-bubble">
-              <p id="market-npc-line" class="npc-speech-text"></p>
-            </div>
-          </div>
-        </div>
 
-        <div class="panel" style="padding: 14px">
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              justify-content: space-between;
-              align-items: center;
-              gap: 10px;
-              margin-bottom: 10px;
-            "
-          >
-            <div>
-              <h2 style="font-size: 15px; color: var(--teal-light)">🛒 基础原料采购</h2>
-              <p style="font-size: 12px; color: var(--text-muted)">
-                直接在交易区采购基础原料补给产线（受全局仓库上限限制，铜矿需先研发【机械组装】解锁）。
-              </p>
-            </div>
-            <span
-              id="market-buy-meta"
-              class="mono"
-              style="font-size: 12px; color: var(--teal-light); font-weight: 700"
-            >
-              可用库容：5 格
-            </span>
-          </div>
-          <div id="market-buy-list" class="grid-3"></div>
-        </div>
+              <div class="cat-tabs">
+                <button id="cat-io" data-cat="io" class="cat-tab active">进出口</button>
+                <button id="cat-belt" data-cat="belt" class="cat-tab">传送带</button>
+                <button id="cat-prod" data-cat="prod" class="cat-tab">生产建筑</button>
+              </div>
 
-        <div class="panel" style="padding: 14px">
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              justify-content: space-between;
-              align-items: center;
-              gap: 10px;
-              margin-bottom: 12px;
-            "
-          >
-            <div>
-              <h2 style="font-size: 15px; color: var(--amber-light)">📦 现货出售与库存清理</h2>
-              <p style="font-size: 12px; color: var(--text-muted)">
-                所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。
-              </p>
-            </div>
-            <button id="btn-sell-all" class="btn btn-amber">💰 一键清仓出售全部货物</button>
-          </div>
+              <div id="tool-list" class="tool-list"></div>
 
-          <div style="overflow-x: auto">
-            <table>
-              <thead>
-                <tr>
-                  <th>物品</th>
-                  <th>类型</th>
-                  <th>当前库存</th>
-                  <th>市场单价</th>
-                  <th style="text-align: right">出售操作</th>
-                </tr>
-              </thead>
-              <tbody id="market-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 3. 大宗与地产 ==================== -->
-      <section
-        id="view-contracts"
-        class="hidden"
-        style="display: flex; flex-direction: column; gap: 12px"
-      >
-        <div class="panel" style="padding: 14px">
-          <h2 style="font-size: 15px; color: var(--teal-light); margin-bottom: 4px">
-            📜 月度大宗长期订单
-          </h2>
-          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
-            签约后每月末（60秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。
-          </p>
-          <div id="orders-lock" class="lock-panel">
-            <div>
-              <b>🔒 尚未解锁【大宗订单交易区】</b>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
-                请前往【研究所】完成经营与仓储分支节点 <b>【大宗合约】</b>（前置：仓储扩容）后开启。
+              <div class="toolbox-actions">
+                <button id="btn-demolish" class="btn btn-sm" style="flex: 1">
+                  🗑️ 拆除工具 (100%返还)
+                </button>
+                <button id="btn-clear" class="btn btn-sm btn-rose">清空</button>
               </div>
             </div>
-            <button data-goto-research="true" class="btn btn-sm btn-teal">🔬 前往研究所研发</button>
-          </div>
-          <div id="orders-grid" class="grid-3 hidden"></div>
-        </div>
 
-        <div class="panel" style="padding: 14px">
-          <h2 style="font-size: 15px; color: var(--amber-light); margin-bottom: 4px">
-            🗺️ 区域矿场地产买断
-          </h2>
-          <p style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px">
-            一次性买断周边矿场，每月末免费向仓库输送一批矿石（若仓库已满则顺延/截断提示）。
-          </p>
-          <div id="plots-lock" class="lock-panel">
-            <div>
-              <b>🔒 尚未解锁【地产交易区】</b>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px">
-                请前往【研究所】完成经营与仓储分支节点 <b>【地产收购】</b>（前置：大宗合约）后开启。
-              </div>
-            </div>
-            <button data-goto-research="true" class="btn btn-sm btn-teal">🔬 前往研究所研发</button>
-          </div>
-          <div id="plots-grid" class="grid-2 hidden"></div>
-        </div>
-      </section>
-
-      <!-- ==================== 4. 研究所（3×4 可视化科技树） ==================== -->
-      <section
-        id="view-research"
-        class="scene-view hidden"
-        style="display: flex; flex-direction: column; gap: 12px"
-      >
-        <!-- 研究所首席学者沈知微立绘与研究状态气泡（独立置于科技树面板上方，不遮挡连线与点击） -->
-        <div class="panel npc-banner">
-          <div class="npc-banner-stage">
-            <img
-              id="research-npc-portrait"
-              class="npc-banner-portrait"
-              alt="研究所学者沈知微立绘"
-              draggable="false"
-            />
-          </div>
-          <div class="npc-banner-body">
-            <div class="npc-banner-head">
-              <div class="npc-banner-identity">
-                <span id="research-npc-title" class="npc-title-tag npc-title-teal"></span>
-                <span id="research-npc-name" class="npc-banner-name"></span>
-                <span id="research-npc-en" class="npc-banner-en"></span>
-              </div>
-              <span id="research-npc-mood" class="slot-badge mono npc-mood-normal">待命中</span>
-            </div>
-            <div class="npc-speech-bubble">
-              <p id="research-npc-line" class="npc-speech-text"></p>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel" style="padding: 14px">
-          <div
-            style="
-              display: flex;
-              flex-wrap: wrap;
-              justify-content: space-between;
-              align-items: center;
-              gap: 10px;
-              margin-bottom: 10px;
-            "
-          >
-            <div>
-              <h2 style="font-size: 15px; color: var(--teal-light)">
-                🔬 工业技术研究所 · 3×4 可视化科技树
-              </h2>
-              <p style="font-size: 12px; color: var(--text-muted)">
-                单线研发制：启动后立即扣除金币与仓库物资并开启真实倒计时（全局暂停时同步暂停）。
-              </p>
-            </div>
-            <div style="display: flex; gap: 10px; font-size: 11px; color: var(--text-muted)">
-              <span><b style="color: var(--teal-light)">■</b> 已研发</span>
-              <span><b style="color: var(--amber-light)">■</b> 研发中</span>
-              <span><b style="color: #38bdf8">■</b> 可研发</span>
-              <span><b style="color: var(--text-dim)">■</b> 未解锁</span>
-            </div>
-          </div>
-
-          <div id="research-active-banner" class="research-active-banner">
-            <div
-              style="
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                gap: 8px;
-                font-size: 12px;
-              "
-            >
-              <span id="research-active-text" style="font-weight: 700">当前无进行中的研发任务</span>
-              <span id="research-active-sec" class="mono" style="color: var(--text-muted)">—</span>
-            </div>
-            <div class="bar-track" style="width: 100%; height: 7px; margin-top: 6px">
+            <!-- 格子检查器 -->
+            <div class="toolbox-inspector-box">
               <div
-                id="research-active-bar"
-                class="bar-fill"
-                style="width: 0%; background: var(--amber)"
-              ></div>
-            </div>
-          </div>
-
-          <div id="tech-tree-wrap" class="tech-tree-wrap">
-            <div id="tech-tree-stage" class="tech-tree-stage">
-              <svg id="tech-tree-svg" class="tech-tree-svg"></svg>
-              <div id="tech-tree-grid" class="tech-tree-grid"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ==================== 5. 商会客厅 ==================== -->
-      <section id="view-social" class="scene-view hidden">
-        <div class="panel" style="padding: 16px">
-          <div class="social-layout">
-            <div class="portrait-box">
-              <div
+                class="serif-title"
                 style="
-                  width: 100%;
-                  display: flex;
-                  justify-content: space-between;
-                  align-items: flex-start;
+                  font-weight: 800;
+                  color: var(--accent-teal);
+                  font-size: 12px;
+                  margin-bottom: 5px;
                 "
               >
-                <div>
-                  <span id="npc-social-title" class="npc-title-tag npc-title-teal"></span>
-                  <h2 style="font-size: 19px; font-weight: 900; margin-top: 4px">
-                    <span id="npc-social-name"></span>
-                    <span
-                      id="npc-social-en"
-                      style="font-size: 12px; color: var(--text-muted); font-weight: 400"
-                    ></span>
-                  </h2>
-                </div>
-                <div style="text-align: right">
-                  <div
-                    id="npc-lv"
-                    style="font-size: 12px; font-weight: 800; color: var(--amber-light)"
-                  >
-                    好感度 Lv.1
-                  </div>
-                  <div class="bar-track" style="width: 100px; height: 7px">
-                    <div id="npc-bar" class="bar-fill" style="background: #fb7185; width: 0%"></div>
-                  </div>
-                  <div
-                    id="npc-pts"
-                    class="mono"
-                    style="font-size: 10px; color: var(--text-muted); margin-top: 2px"
-                  >
-                    0 / 30
-                  </div>
-                </div>
+                🔍 格子检查器与操作指南
               </div>
+              <div
+                id="tile-inspector"
+                style="font-size: 12px; color: var(--ink-sub); min-height: 62px; line-height: 1.5"
+              >
+                移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
+              </div>
+              <div class="toolbox-legend">
+                • 点击棋盘上的
+                <b style="color: var(--accent-amber)">手动土炉 / 原料进口</b>
+                可弹出快捷操作菜单<br />
+                • <b style="color: var(--accent-teal)">青色 IN</b> = 入口方位，<b
+                  style="color: var(--accent-amber)"
+                  >琥珀 OUT</b
+                >
+                = 出口方位<br />
+                • <b style="color: var(--ink-main)">Space</b> 暂停规划 ·
+                <b style="color: var(--ink-main)">R 键</b> 旋转 ·
+                <b style="color: var(--ink-main)">右键</b> 整座拆除
+              </div>
+            </div>
+          </div>
+        </aside>
 
-              <!-- 林溪透明底立绘展示区（路径由 src/data/npc.ts 外置配置注入） -->
-              <div class="portrait-stage">
+        <!-- 中央全屏 Canvas 工厂棋盘舞台 -->
+        <div id="prod-canvas-stage" class="prod-canvas-stage">
+          <div class="panel parchment-ornate canvas-frame">
+            <div id="prod-canvas-header" class="canvas-header">
+              <span class="serif-title" style="font-weight: 700; color: var(--ink-main)">
+                ⚗️ 炼金工坊流水线棋盘
+                <b class="mono" style="color: var(--accent-amber); margin-left: 4px">16 × 10</b>
+                <span style="font-weight: 400; font-size: 11px; color: var(--ink-sub)">
+                  （每格 44px · 纯网格无物理引擎）
+                </span>
+              </span>
+              <div style="display: flex; gap: 12px; font-size: 11px; color: var(--ink-sub)">
+                <span>
+                  传送带速度:
+                  <b id="quick-belt-spd" class="mono" style="color: var(--accent-teal)">1.60s/格</b>
+                </span>
+                <span>
+                  工坊设施:
+                  <b id="quick-fac-cnt" class="mono" style="color: var(--accent-amber)"
+                    >仓0/4 · 电0/4</b
+                  >
+                </span>
+              </div>
+            </div>
+            <div id="canvas-wrap">
+              <canvas id="factory-canvas" width="704" height="440"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 棋盘建筑悬浮快捷操作菜单（定位在舞台外层，打开时不挤压 Canvas 坐标） -->
+        <div id="tile-popup" class="panel parchment-ornate tile-popup hidden">
+          <div class="tp-header">
+            <span
+              id="tile-popup-title"
+              class="serif-title"
+              style="font-weight: 800; color: var(--ink-main)"
+            >
+              快捷操作
+            </span>
+            <button id="tile-popup-close" class="btn btn-sm">✕ 关闭</button>
+          </div>
+          <div id="tile-popup-body" class="tp-body"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 2. 工坊设施（安全区内独立滚动） ==================== -->
+      <section id="view-facilities" class="stage-view hidden">
+        <div class="view-scroll-shell">
+          <div class="view-inner">
+            <div class="panel parchment-ornate" style="padding: 16px">
+              <div class="section-head">
+                <div>
+                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
+                    📦 仓储区槽位
+                    <span class="size-tag mono" style="margin-left: 6px">
+                      主建筑 <span id="fac-main-lv">Lv.1</span>
+                    </span>
+                  </h2>
+                  <p
+                    id="fac-storage-meta"
+                    style="font-size: 12px; color: var(--ink-sub); margin-top: 3px"
+                  >
+                    已用 0 / 4 槽
+                  </p>
+                </div>
+                <span style="font-size: 11px; color: var(--ink-sub)">
+                  已移出生产网格，不占用 16×10 产线空间（后续升级主建筑可扩展槽位上限）
+                </span>
+              </div>
+              <div id="storage-slots-grid" class="facility-grid"></div>
+            </div>
+
+            <div class="panel parchment-ornate" style="padding: 16px">
+              <div style="margin-bottom: 10px">
+                <h2 class="serif-title" style="font-size: 16px; color: var(--accent-amber)">
+                  ⚡ 能源区槽位与全局电网
+                </h2>
+                <p
+                  id="fac-energy-meta"
+                  style="font-size: 12px; color: var(--accent-teal); margin-top: 3px"
+                >
+                  已用 0 / 4 槽
+                </p>
+              </div>
+              <div id="energy-slots-grid" class="facility-grid"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 3. 交易区（采购 + 现货出售） ==================== -->
+      <section id="view-market" class="stage-view scene-view hidden">
+        <div class="view-scroll-shell">
+          <div class="view-inner">
+            <!-- 交易所掌柜陆怀安立绘与成交状态条（路径由 src/data/npc.ts 外置注入） -->
+            <div class="panel parchment-ornate npc-banner">
+              <div class="npc-banner-stage">
                 <img
-                  id="npc-portrait"
-                  class="npc-portrait"
-                  alt="商会代表林溪立绘"
+                  id="market-npc-portrait"
+                  class="npc-banner-portrait"
+                  alt="交易所掌柜陆怀安立绘"
                   draggable="false"
                 />
               </div>
+              <div class="npc-banner-body">
+                <div class="npc-banner-head">
+                  <div class="npc-banner-identity">
+                    <span id="market-npc-title" class="npc-title-tag npc-title-amber"></span>
+                    <span id="market-npc-name" class="npc-banner-name serif-title"></span>
+                    <span id="market-npc-en" class="npc-banner-en"></span>
+                  </div>
+                  <span id="market-npc-mood" class="slot-badge mono npc-mood-normal">营业中</span>
+                </div>
+                <div class="npc-speech-bubble">
+                  <p id="market-npc-line" class="npc-speech-text"></p>
+                </div>
+              </div>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 12px">
-              <div class="dialogue-box" style="flex: 1">
+            <div class="panel parchment-ornate" style="padding: 16px">
+              <div class="section-head">
                 <div>
-                  <div
-                    style="
-                      display: flex;
-                      justify-content: space-between;
-                      border-bottom: 1px solid var(--border);
-                      padding-bottom: 8px;
-                      margin-bottom: 10px;
-                    "
-                  >
-                    <span style="font-weight: 800; color: var(--amber-light); font-size: 14px"
-                      >💬 林溪</span
-                    >
-                    <span style="font-size: 11px; color: var(--teal-light)"
-                      >切到客厅时 Canvas 渲染已关闭</span
-                    >
-                  </div>
-                  <p
-                    id="npc-dialogue"
-                    style="font-size: 14px; line-height: 1.7; color: #f1f5f9"
-                  ></p>
+                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
+                    🛒 基础原料采购
+                  </h2>
+                  <p style="font-size: 12px; color: var(--ink-sub)">
+                    直接在交易区采购基础原料补给产线（受全局仓库上限限制，铜矿需先研发【机械组装】解锁）。
+                  </p>
                 </div>
-                <div style="text-align: right; font-size: 11px; color: var(--text-dim)">
-                  后台纯数据流水线仍在持续运转中...
+                <span
+                  id="market-buy-meta"
+                  class="mono"
+                  style="font-size: 12px; color: var(--accent-teal); font-weight: 700"
+                >
+                  可用库容：5 格
+                </span>
+              </div>
+              <div id="market-buy-list" class="grid-3"></div>
+            </div>
+
+            <div class="panel parchment-ornate" style="padding: 16px">
+              <div class="section-head" style="margin-bottom: 12px">
+                <div>
+                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-amber)">
+                    📦 现货出售与库存清理
+                  </h2>
+                  <p style="font-size: 12px; color: var(--ink-sub)">
+                    所有原料与成品共享全局库容上限。爆仓时可在此一键清仓，立即解除产线堵塞。
+                  </p>
+                </div>
+                <button id="btn-sell-all" class="btn btn-amber">💰 一键清仓出售全部货物</button>
+              </div>
+
+              <div style="overflow-x: auto">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>物品</th>
+                      <th>类型</th>
+                      <th>当前库存</th>
+                      <th>市场单价</th>
+                      <th style="text-align: right">出售操作</th>
+                    </tr>
+                  </thead>
+                  <tbody id="market-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 4. 大宗订单 / 地产交易（底部木坞各自独立切换） ==================== -->
+      <section id="view-contracts" class="stage-view hidden">
+        <div class="view-scroll-shell">
+          <div class="view-inner">
+            <div id="panel-orders" class="panel parchment-ornate" style="padding: 16px">
+              <h2
+                class="serif-title"
+                style="font-size: 16px; color: var(--accent-teal); margin-bottom: 4px"
+              >
+                📜 月度大宗长期订单
+              </h2>
+              <p style="font-size: 12px; color: var(--ink-sub); margin-bottom: 12px">
+                签约后每月末（60秒）自动从仓库扣除约定成品并结算月薪，全部履约可获丰厚奖金。
+              </p>
+              <div id="orders-lock" class="lock-panel">
+                <div>
+                  <b>🔒 尚未解锁【大宗订单交易区】</b>
+                  <div style="font-size: 11px; color: var(--ink-sub); margin-top: 2px">
+                    请前往【研究所】完成经营与仓储分支节点
+                    <b>【大宗合约】</b>（前置：仓储扩容）后开启。
+                  </div>
+                </div>
+                <button data-goto-research="true" class="btn btn-sm btn-teal">
+                  🔬 前往研究所研发
+                </button>
+              </div>
+              <div id="orders-grid" class="grid-3 hidden"></div>
+            </div>
+
+            <div id="panel-plots" class="panel parchment-ornate hidden" style="padding: 16px">
+              <h2
+                class="serif-title"
+                style="font-size: 16px; color: var(--accent-amber); margin-bottom: 4px"
+              >
+                🗺️ 区域矿场地产买断
+              </h2>
+              <p style="font-size: 12px; color: var(--ink-sub); margin-bottom: 12px">
+                一次性买断周边矿场，每月末免费向仓库输送一批矿石（若仓库已满则顺延/截断提示）。
+              </p>
+              <div id="plots-lock" class="lock-panel">
+                <div>
+                  <b>🔒 尚未解锁【地产交易区】</b>
+                  <div style="font-size: 11px; color: var(--ink-sub); margin-top: 2px">
+                    请前往【研究所】完成经营与仓储分支节点
+                    <b>【地产收购】</b>（前置：大宗合约）后开启。
+                  </div>
+                </div>
+                <button data-goto-research="true" class="btn btn-sm btn-teal">
+                  🔬 前往研究所研发
+                </button>
+              </div>
+              <div id="plots-grid" class="grid-2 hidden"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 5. 研究所（3×4 可视化科技树） ==================== -->
+      <section id="view-research" class="stage-view scene-view hidden">
+        <div class="view-scroll-shell">
+          <div class="view-inner">
+            <!-- 研究所首席学者沈知微立绘与研究状态气泡（独立置于科技树面板上方，不遮挡连线与点击） -->
+            <div class="panel parchment-ornate npc-banner">
+              <div class="npc-banner-stage">
+                <img
+                  id="research-npc-portrait"
+                  class="npc-banner-portrait"
+                  alt="研究所学者沈知微立绘"
+                  draggable="false"
+                />
+              </div>
+              <div class="npc-banner-body">
+                <div class="npc-banner-head">
+                  <div class="npc-banner-identity">
+                    <span id="research-npc-title" class="npc-title-tag npc-title-teal"></span>
+                    <span id="research-npc-name" class="npc-banner-name serif-title"></span>
+                    <span id="research-npc-en" class="npc-banner-en"></span>
+                  </div>
+                  <span id="research-npc-mood" class="slot-badge mono npc-mood-normal">待命中</span>
+                </div>
+                <div class="npc-speech-bubble">
+                  <p id="research-npc-line" class="npc-speech-text"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel parchment-ornate" style="padding: 16px">
+              <div class="section-head">
+                <div>
+                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
+                    🔬 炼金技术研究所 · 3×4 可视化科技树
+                  </h2>
+                  <p style="font-size: 12px; color: var(--ink-sub)">
+                    单线研发制：启动后立即扣除金币与仓库物资并开启真实倒计时（全局暂停时同步暂停）。
+                  </p>
+                </div>
+                <div
+                  style="
+                    display: flex;
+                    gap: 10px;
+                    font-size: 11px;
+                    color: var(--ink-sub);
+                    font-weight: 700;
+                  "
+                >
+                  <span><b style="color: var(--accent-green)">■</b> 已研发</span>
+                  <span><b style="color: var(--brass-deep)">■</b> 研发中</span>
+                  <span><b style="color: var(--accent-teal)">■</b> 可研发</span>
+                  <span><b style="color: var(--ink-sub)">■</b> 未解锁</span>
                 </div>
               </div>
 
-              <div class="card">
-                <div style="display: flex; flex-wrap: wrap; gap: 8px">
-                  <button id="btn-npc-chat" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
-                  <button id="btn-npc-tip" class="btn">📊 询问行情提示</button>
-                  <button id="btn-gift-gear" data-gift="gear" class="btn btn-amber">
-                    ⚙️ 赠送 2×齿轮 (+15 好感)
-                  </button>
-                  <button id="btn-gift-mech" data-gift="precision_mech" class="btn btn-amber">
-                    🕰️ 赠送 1×精密机械 (+35 好感)
-                  </button>
+              <div id="research-active-banner" class="research-active-banner">
+                <div
+                  style="
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 8px;
+                    font-size: 12px;
+                  "
+                >
+                  <span id="research-active-text" style="font-weight: 700"
+                    >当前无进行中的研发任务</span
+                  >
+                  <span id="research-active-sec" class="mono" style="color: var(--ink-sub)">—</span>
+                </div>
+                <div class="bar-track" style="width: 100%; height: 7px; margin-top: 6px">
+                  <div
+                    id="research-active-bar"
+                    class="bar-fill"
+                    style="width: 0%; background: var(--accent-teal)"
+                  ></div>
+                </div>
+              </div>
+
+              <div id="tech-tree-wrap" class="tech-tree-wrap">
+                <div id="tech-tree-stage" class="tech-tree-stage">
+                  <svg id="tech-tree-svg" class="tech-tree-svg"></svg>
+                  <div id="tech-tree-grid" class="tech-tree-grid"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 6. 商会客厅 ==================== -->
+      <section id="view-social" class="stage-view scene-view hidden">
+        <div class="view-scroll-shell">
+          <div class="view-inner">
+            <div class="panel parchment-ornate" style="padding: 18px">
+              <div class="social-layout">
+                <div class="portrait-box">
+                  <div
+                    style="
+                      width: 100%;
+                      display: flex;
+                      justify-content: space-between;
+                      align-items: flex-start;
+                    "
+                  >
+                    <div>
+                      <span id="npc-social-title" class="npc-title-tag npc-title-teal"></span>
+                      <h2
+                        class="serif-title"
+                        style="font-size: 20px; font-weight: 900; margin-top: 4px"
+                      >
+                        <span id="npc-social-name"></span>
+                        <span
+                          id="npc-social-en"
+                          style="font-size: 12px; color: var(--ink-sub); font-weight: 400"
+                        ></span>
+                      </h2>
+                    </div>
+                    <div style="text-align: right">
+                      <div
+                        id="npc-lv"
+                        style="font-size: 12px; font-weight: 800; color: var(--accent-amber)"
+                      >
+                        好感度 Lv.1
+                      </div>
+                      <div class="bar-track" style="width: 100px; height: 7px">
+                        <div
+                          id="npc-bar"
+                          class="bar-fill"
+                          style="background: var(--accent-red); width: 0%"
+                        ></div>
+                      </div>
+                      <div
+                        id="npc-pts"
+                        class="mono"
+                        style="font-size: 10px; color: var(--ink-sub); margin-top: 2px"
+                      >
+                        0 / 30
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 林溪透明底立绘展示区（路径由 src/data/npc.ts 外置配置注入） -->
+                  <div class="portrait-stage">
+                    <img
+                      id="npc-portrait"
+                      class="npc-portrait"
+                      alt="商会代表林溪立绘"
+                      draggable="false"
+                    />
+                  </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 12px">
+                  <div class="dialogue-box" style="flex: 1">
+                    <div>
+                      <div
+                        style="
+                          display: flex;
+                          justify-content: space-between;
+                          border-bottom: 1px solid rgba(200, 155, 84, 0.45);
+                          padding-bottom: 8px;
+                          margin-bottom: 10px;
+                        "
+                      >
+                        <span
+                          class="serif-title"
+                          style="font-weight: 800; color: var(--ink-main); font-size: 15px"
+                          >💬 林溪手记</span
+                        >
+                        <span style="font-size: 11px; color: var(--accent-teal); font-weight: 700">
+                          切到客厅时 Canvas 渲染已关闭
+                        </span>
+                      </div>
+                      <p
+                        id="npc-dialogue"
+                        style="font-size: 14px; line-height: 1.75; color: var(--ink-main)"
+                      ></p>
+                    </div>
+                    <div style="text-align: right; font-size: 11px; color: var(--ink-sub)">
+                      后台纯数据流水线仍在持续运转中...
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                      <button id="btn-npc-chat" class="btn btn-teal">☕ 日常闲聊 (+8 好感)</button>
+                      <button id="btn-npc-tip" class="btn">📊 询问行情提示</button>
+                      <button id="btn-gift-gear" data-gift="gear" class="btn btn-amber">
+                        ⚙️ 赠送 2×齿轮 (+15 好感)
+                      </button>
+                      <button id="btn-gift-mech" data-gift="precision_mech" class="btn btn-amber">
+                        🕰️ 赠送 1×精密机械 (+35 好感)
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -729,12 +529,335 @@
       </section>
     </main>
 
+    <!-- ==================== 顶层：全屏悬浮 HUD 覆盖层 ==================== -->
+    <div id="hud-overlay" class="hud-overlay">
+      <!-- 1. 左上角：日期与时间表盘 + 研发中倒计时悬浮条 -->
+      <div id="hud-top-left" class="hud-top-left">
+        <div class="hud-clock-dial">
+          <div class="clock-top-row">
+            <div class="clock-brand">
+              <span class="clock-emblem" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3.2 2" stroke-linecap="round" />
+                </svg>
+              </span>
+              <div>
+                <div style="display: flex; align-items: baseline; gap: 6px">
+                  <span id="hud-date" class="serif-title clock-date">第1年 1月</span>
+                  <span id="hud-month-sec" class="mono clock-sec">60s</span>
+                </div>
+                <div class="bar-track clock-bar-track">
+                  <div id="hud-month-bar" class="bar-fill clock-bar-fill" style="width: 0%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="clock-controls">
+              <button
+                id="btn-pause"
+                class="btn btn-sm btn-amber"
+                title="空格键 Space 快捷暂停/继续"
+              >
+                ⏸ 暂停
+              </button>
+              <button id="btn-speed" class="btn btn-sm btn-wood mono" title="切换推演倍速">
+                ⏩ 1x
+              </button>
+              <button id="btn-reset" class="btn btn-sm btn-rose" title="重置当前存档">↺</button>
+            </div>
+          </div>
+
+          <div class="clock-bottom-row">
+            <div id="status-badge" class="status-badge status-on mono">
+              <span id="status-dot" class="dot dot-pulse"></span>
+              <span id="status-text">⚡ 渲染中 (Canvas ON)</span>
+              <span style="opacity: 0.45">|</span>
+              <span id="hud-ipm" style="color: var(--brass-light)">0 件/分</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 研发进度悬浮条（仅当有研发任务进行中时显示，点击直达研究所） -->
+        <button
+          id="hud-research-pill"
+          class="hud-research-float hidden"
+          type="button"
+          title="点击前往【研究所】查看 3×4 可视化科技树"
+        >
+          <span class="research-float-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path
+                d="M9 3h6M10 3v5.5L5.2 17.4A2 2 0 0 0 7 20h10a2 2 0 0 0 1.8-2.6L14 8.5V3"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <div class="research-float-body">
+            <div class="research-float-head">
+              <span id="hud-research-text">无研发任务</span>
+              <span id="hud-research-sec" class="mono">0s</span>
+            </div>
+            <div class="bar-track research-float-track">
+              <div
+                id="hud-research-bar"
+                class="bar-fill"
+                style="width: 0%; background: var(--accent-teal)"
+              ></div>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 2. 顶部居中：手账任务目标提示条 & 爆仓紧急告警 -->
+      <div id="hud-top-center" class="hud-top-center">
+        <div class="milestone-bar">
+          <span id="milestone-step" class="milestone-tag mono">阶段 1/4</span>
+          <span id="milestone-text" class="milestone-text">
+            1. 点击棋盘上的【手动土炉】冶炼铁锭，再前往【交易区】卖出铁锭赚取启动资金！
+          </span>
+        </div>
+
+        <div id="wh-full-banner" class="wh-full-banner hidden">
+          <span>🚨 <b>仓库已满！</b> 产线即将堵塞，请及时清仓或扩容：</span>
+          <div style="display: flex; gap: 6px; flex-shrink: 0">
+            <button id="btn-goto-market" class="btn btn-sm btn-amber">📦 交易区</button>
+            <button id="btn-goto-facilities" class="btn btn-sm btn-teal">🏗️ 扩容</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 右上角：黄铜镶边资源胶囊条 -->
+      <div id="hud-top-right" class="hud-top-right">
+        <div class="resource-capsule" title="当前工坊金币储备">
+          <span class="capsule-medallion" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="12" cy="12" r="8" />
+              <path
+                d="M12 8v8M9.5 10.5c0-1 1.1-1.5 2.5-1.5s2.5.6 2.5 1.5-1.1 1.5-2.5 1.5-2.5.6-2.5 1.5 1.1 1.5 2.5 1.5 2.5-.6 2.5-1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+          <div>
+            <div class="capsule-label">资金</div>
+            <div id="hud-gold" class="capsule-val mono">500G</div>
+          </div>
+        </div>
+
+        <div
+          id="hud-wh-pill"
+          class="resource-capsule resource-clickable"
+          title="点击前往【交易区】清仓；仓库满时成品出口亮红灯并堵塞产线"
+        >
+          <span class="capsule-medallion" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M4 8l8-4 8 4v8l-8 4-8-4V8z" stroke-linejoin="round" />
+              <path d="M4 8l8 4 8-4M12 12v8" />
+            </svg>
+          </span>
+          <div style="min-width: 96px">
+            <div class="capsule-meta-row">
+              <span class="capsule-label">全局仓储</span>
+              <span id="hud-wh-text" class="capsule-val-sm mono">25 / 30</span>
+            </div>
+            <div class="bar-track capsule-bar-track">
+              <div id="hud-wh-bar" class="bar-fill" style="width: 83%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          id="hud-power-pill"
+          class="resource-capsule resource-clickable"
+          title="点击前往【工坊设施】管理发电机与蓄电池；欠电时电动机器按 实际供电/总需求 降速"
+        >
+          <span class="capsule-medallion" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              width="15"
+              height="15"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" stroke-linejoin="round" />
+            </svg>
+          </span>
+          <div style="min-width: 118px">
+            <div class="capsule-meta-row">
+              <span class="capsule-label">实时电力</span>
+              <span id="hud-power-text" class="capsule-val-sm mono">0/0kW</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; margin-top: 3px">
+              <div class="bar-track" style="width: 64px; margin-top: 0">
+                <div
+                  id="hud-bat-bar"
+                  class="bar-fill"
+                  style="width: 0%; background: var(--accent-teal)"
+                ></div>
+              </div>
+              <span id="hud-bat-text" class="mono" style="font-size: 10px; color: var(--ink-sub)">
+                🔋无电池
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 底部居中：胡桃木悬浮导航坞（7 大功能入口） -->
+      <nav id="hud-bottom-dock" class="hud-dock" aria-label="工坊功能导航坞">
+        <button id="tab-production" data-dock="production" class="dock-btn active" type="button">
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path d="M3 20h18M4 20v-9l5 3v-3l5 3V8l6 3v9" stroke-linejoin="round" />
+            <path d="M16 4h3v4" stroke-linecap="round" />
+          </svg>
+          <span class="dock-label">生产区</span>
+        </button>
+
+        <button id="tab-facilities" data-dock="facilities" class="dock-btn" type="button">
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <rect x="4" y="5" width="7" height="6" rx="1" />
+            <rect x="13" y="5" width="7" height="6" rx="1" />
+            <rect x="4" y="13" width="7" height="6" rx="1" />
+            <rect x="13" y="13" width="7" height="6" rx="1" />
+          </svg>
+          <span class="dock-label">工坊设施</span>
+        </button>
+
+        <button id="tab-market" data-dock="market" class="dock-btn" type="button">
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path d="M12 4v15M7 20h10M5 9h14" stroke-linecap="round" />
+            <path d="M5 9l-2 5h4l-2-5zM19 9l-2 5h4l-2-5z" stroke-linejoin="round" />
+          </svg>
+          <span class="dock-label">交易区</span>
+        </button>
+
+        <button id="tab-research" data-dock="research" class="dock-btn" type="button">
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path
+              d="M9 3h6M10 3v5.5L5.2 17.4A2 2 0 0 0 7 20h10a2 2 0 0 0 1.8-2.6L14 8.5V3"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+            <path d="M7.5 15h9" stroke-linecap="round" />
+          </svg>
+          <span class="dock-label">研究所</span>
+        </button>
+
+        <button id="tab-social" data-dock="social" class="dock-btn" type="button">
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path
+              d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-1.7V8a2 2 0 0 1 2-2z"
+              stroke-linejoin="round"
+            />
+            <path d="M8 10h8M8 13h5" stroke-linecap="round" />
+          </svg>
+          <span class="dock-label">商会客厅</span>
+        </button>
+
+        <button id="tab-orders" data-dock="orders" class="dock-btn dock-btn-locked" type="button">
+          <span id="lock-orders" class="dock-lock-badge" aria-hidden="true">🔒</span>
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path
+              d="M7 4h10a2 2 0 0 1 2 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 0 1 2-2z"
+              stroke-linejoin="round"
+            />
+            <path d="M9.5 9h5M9.5 13h5" stroke-linecap="round" />
+          </svg>
+          <span class="dock-label">大宗订单</span>
+        </button>
+
+        <button id="tab-plots" data-dock="plots" class="dock-btn dock-btn-locked" type="button">
+          <span id="lock-plots" class="dock-lock-badge" aria-hidden="true">🔒</span>
+          <svg
+            class="dock-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+          >
+            <path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z" stroke-linejoin="round" />
+            <path d="M9 4v14M15 6v14" />
+          </svg>
+          <span class="dock-label">地产交易</span>
+        </button>
+      </nav>
+    </div>
+
     <div id="toast-wrap"></div>
 
     <div id="modal-mask" class="hidden">
-      <div class="panel modal-box">
-        <h3 id="modal-title" style="font-size: 15px; color: var(--amber-light)">确认操作</h3>
-        <p id="modal-desc" style="font-size: 12px; color: var(--text-muted); line-height: 1.6"></p>
+      <div class="panel parchment-ornate modal-box">
+        <h3 id="modal-title" class="serif-title" style="font-size: 16px; color: var(--ink-main)">
+          确认操作
+        </h3>
+        <p id="modal-desc" style="font-size: 12px; color: var(--ink-sub); line-height: 1.6"></p>
         <div style="display: flex; justify-content: flex-end; gap: 8px">
           <button id="modal-cancel" class="btn">取消</button>
           <button id="modal-ok" class="btn btn-amber">确认</button>

@@ -57,9 +57,9 @@ export const TECH_BRANCHES: readonly {
   readonly label: string;
   readonly color: string;
 }[] = [
-  { id: "automation", label: "⚙️ 自动化分支", color: "#38bdf8" },
-  { id: "energy", label: "⚡ 能源分支", color: "#fbbf24" },
-  { id: "business", label: "📦 经营与仓储分支", color: "#2dd4bf" },
+  { id: "automation", label: "⚙️ 自动化分支", color: "#2E7D87" },
+  { id: "energy", label: "⚡ 能源分支", color: "#B37424" },
+  { id: "business", label: "📦 经营与仓储分支", color: "#3B7A57" },
 ];
 
 /**

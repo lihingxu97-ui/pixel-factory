@@ -2,7 +2,7 @@ import { getMasterAt } from "../core/grid";
 import { isRawInputItemUnlocked } from "../core/research";
 import type { GameState, GridPos, RawFeedMode } from "../core/types";
 import { isWarehouseFull } from "../core/warehouse";
-import { MANUAL_FURNACE_CONFIG } from "../data/config";
+import { GRID_H, GRID_W, MANUAL_FURNACE_CONFIG } from "../data/config";
 import { ITEMS, RAW_INPUT_ITEMS, RAW_INPUT_REQUIRED_TECH, type RawItemId } from "../data/items";
 import { TECHS } from "../data/techs";
 import { getEl } from "./dom";
@@ -13,6 +13,7 @@ import { getEl } from "./dom";
 export interface TilePopupController {
   open(x: number, y: number, state: GameState): void;
   close(): void;
+  reposition(): void;
   getTarget(): GridPos | null;
   render(state: GameState): void;
   bindEvents(handlers: {
@@ -54,7 +55,7 @@ type CachedPopupView =
     };
 
 /**
- * 创建棋盘建筑快捷操作弹窗控制器（采用键值化就地更新 DOM，保持按钮与输入框稳定）
+ * 创建棋盘建筑快捷操作弹窗控制器（采用键值化就地更新 DOM，并动态计算防遮挡视口坐标）
  */
 export function createTilePopupController(): TilePopupController {
   const box = getEl<HTMLDivElement>("tile-popup");
@@ -65,11 +66,45 @@ export function createTilePopupController(): TilePopupController {
   let target: GridPos | null = null;
   let renderedKey: string | null = null;
   let cachedView: CachedPopupView | null = null;
+  let lastLimitVisible: boolean | null = null;
+
+  const positionPopup = (): void => {
+    if (!target || box.classList.contains("hidden")) return;
+    const canvasRect = getEl("factory-canvas").getBoundingClientRect();
+    if (canvasRect.width <= 0 || canvasRect.height <= 0) return;
+
+    const cellW = canvasRect.width / GRID_W;
+    const cellH = canvasRect.height / GRID_H;
+    const tileLeft = canvasRect.left + target.x * cellW;
+    const tileRight = tileLeft + cellW;
+    const tileTop = canvasRect.top + target.y * cellH;
+
+    const popW = box.offsetWidth || 320;
+    const popH = box.offsetHeight || 220;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    const trayRect = getEl("prod-toolbox").getBoundingClientRect();
+    const safeTop = 112;
+    const safeBottom = trayRect.height > 0 ? Math.min(vh - 94, trayRect.top - 12) : vh - 94;
+
+    const rightSpace = vw - 16 - (tileRight + 14);
+    const rawLeft = rightSpace >= popW ? tileRight + 14 : tileLeft - popW - 14;
+    const left = Math.max(16, Math.min(vw - popW - 16, rawLeft));
+    const maxTop = Math.max(safeTop, safeBottom - popH);
+    const top = Math.max(safeTop, Math.min(maxTop, tileTop - 16));
+
+    box.style.left = `${Math.round(left)}px`;
+    box.style.top = `${Math.round(top)}px`;
+    box.style.right = "auto";
+    box.style.bottom = "auto";
+  };
 
   const close = (): void => {
     target = null;
     renderedKey = null;
     cachedView = null;
+    lastLimitVisible = null;
     box.classList.add("hidden");
   };
 
@@ -84,9 +119,12 @@ export function createTilePopupController(): TilePopupController {
     if (m.type === "manual_furnace" && m.furnace) {
       const f = m.furnace;
       const viewKey = `${m.mx},${m.my}:furnace:${f.status}`;
+      let keyChanged = false;
 
       if (renderedKey !== viewKey || !cachedView) {
+        keyChanged = true;
         renderedKey = viewKey;
+        lastLimitVisible = null;
         titleEl.textContent = `🧱 手动土炉 (${m.mx}, ${m.my}) · 0kW`;
         bodyEl.innerHTML = "";
 
@@ -95,7 +133,9 @@ export function createTilePopupController(): TilePopupController {
           infoEl.className = "tp-info";
 
           const ironStockEl = document.createElement("span");
+          ironStockEl.className = "mono";
           const coalStockEl = document.createElement("span");
+          coalStockEl.className = "mono";
           infoEl.append(
             "状态：",
             Object.assign(document.createElement("b"), { textContent: "空闲待料" }),
@@ -104,27 +144,27 @@ export function createTilePopupController(): TilePopupController {
           infoEl.append(
             "配方：投入 ",
             Object.assign(document.createElement("b"), { textContent: "1 铁矿" }),
-            "（库存 ",
+            "（库 ",
             ironStockEl,
             "）+ ",
             Object.assign(document.createElement("b"), { textContent: "1 煤炭" }),
-            "（库存 ",
+            "（库 ",
             coalStockEl,
-            "）→ 耗时 ",
+            "）→ ",
             Object.assign(document.createElement("b"), { textContent: "3秒" }),
             " 产出 ",
             Object.assign(document.createElement("b"), { textContent: "1 铁锭" }),
           );
 
           const loadBtn = document.createElement("button");
+          loadBtn.type = "button";
           loadBtn.dataset.tpAction = "load-furnace";
           loadBtn.className = "btn btn-amber";
           loadBtn.style.width = "100%";
           loadBtn.textContent = "🔥 投入 1铁矿 + 1煤炭 开始冶炼";
 
           const warnEl = document.createElement("div");
-          warnEl.style.fontSize = "11px";
-          warnEl.style.color = "var(--rose)";
+          warnEl.className = "tp-warn";
           warnEl.textContent = "原料不足，可前往【交易区】采购铁矿/煤炭。";
 
           bodyEl.append(infoEl, loadBtn, warnEl);
@@ -170,14 +210,14 @@ export function createTilePopupController(): TilePopupController {
           );
 
           const collectBtn = document.createElement("button");
+          collectBtn.type = "button";
           collectBtn.dataset.tpAction = "collect-furnace";
           collectBtn.className = "btn btn-teal";
           collectBtn.style.width = "100%";
           collectBtn.textContent = "🔩 取出 1 铁锭 至全局仓库";
 
           const warnEl = document.createElement("div");
-          warnEl.style.fontSize = "11px";
-          warnEl.style.color = "var(--rose)";
+          warnEl.className = "tp-warn";
           warnEl.textContent = "仓库已满，请先在【交易区】卖货或在【工坊设施】扩容！";
 
           bodyEl.append(infoEl, collectBtn, warnEl);
@@ -205,12 +245,18 @@ export function createTilePopupController(): TilePopupController {
         cachedView.collectBtn.disabled = whFull;
         cachedView.warnEl.classList.toggle("hidden", !whFull);
       }
+
+      if (keyChanged) {
+        positionPopup();
+      }
       return;
     }
 
     if (m.type === "raw_input") {
       const viewKey = `${m.mx},${m.my}:raw_input`;
+      let keyChanged = false;
       if (renderedKey !== viewKey || !cachedView || cachedView.kind !== "raw_input") {
+        keyChanged = true;
         renderedKey = viewKey;
         titleEl.textContent = `📥 原料进口设置 (${m.mx}, ${m.my})`;
         bodyEl.innerHTML = "";
@@ -235,6 +281,7 @@ export function createTilePopupController(): TilePopupController {
         const itemBtns = new Map<RawItemId, HTMLButtonElement>();
         for (const itemId of RAW_INPUT_ITEMS) {
           const btn = document.createElement("button");
+          btn.type = "button";
           btn.dataset.tpBind = itemId;
           btn.className = "btn btn-sm";
           btnGroup.appendChild(btn);
@@ -242,6 +289,7 @@ export function createTilePopupController(): TilePopupController {
         }
 
         const unbindBtn = document.createElement("button");
+        unbindBtn.type = "button";
         unbindBtn.dataset.tpBind = "__none__";
         unbindBtn.className = "btn btn-sm btn-rose";
         unbindBtn.textContent = "解绑";
@@ -264,11 +312,13 @@ export function createTilePopupController(): TilePopupController {
         modeLabel.textContent = "投放模式：";
 
         const infiniteBtn = document.createElement("button");
+        infiniteBtn.type = "button";
         infiniteBtn.dataset.tpFeedMode = "infinite";
         infiniteBtn.className = "btn btn-sm";
         infiniteBtn.textContent = "♾️ 无限投放";
 
         const limitedBtn = document.createElement("button");
+        limitedBtn.type = "button";
         limitedBtn.dataset.tpFeedMode = "limited";
         limitedBtn.className = "btn btn-sm";
         limitedBtn.textContent = "🎯 定量投放";
@@ -292,6 +342,7 @@ export function createTilePopupController(): TilePopupController {
         limitInput.value = String(m.feedTarget && m.feedTarget > 0 ? m.feedTarget : 10);
 
         const applyLimitBtn = document.createElement("button");
+        applyLimitBtn.type = "button";
         applyLimitBtn.dataset.tpApplyLimit = "true";
         applyLimitBtn.className = "btn btn-sm btn-teal";
         applyLimitBtn.textContent = "应用定量";
@@ -354,11 +405,12 @@ export function createTilePopupController(): TilePopupController {
         }
       }
 
-      cachedView.infiniteBtn.classList.toggle("btn-amber", mode === "infinite");
-      cachedView.limitedBtn.classList.toggle("btn-amber", mode === "limited");
-      cachedView.limitRow.classList.toggle("hidden", mode !== "limited");
+      const isLimited = mode === "limited";
+      cachedView.infiniteBtn.classList.toggle("btn-amber", !isLimited);
+      cachedView.limitedBtn.classList.toggle("btn-amber", isLimited);
+      cachedView.limitRow.classList.toggle("hidden", !isLimited);
 
-      if (mode === "infinite") {
+      if (!isLimited) {
         cachedView.feedStatusEl.textContent = "当前模式：♾️ 无限连续投放（只要仓库有货即持续输出）";
         cachedView.feedStatusEl.style.color = "var(--text-muted)";
       } else if (rem <= 0) {
@@ -367,6 +419,11 @@ export function createTilePopupController(): TilePopupController {
       } else {
         cachedView.feedStatusEl.textContent = `🎯 定量模式运行中：剩余 ${rem} / ${tgt} 个`;
         cachedView.feedStatusEl.style.color = "var(--teal-light)";
+      }
+
+      if (keyChanged || lastLimitVisible !== isLimited) {
+        lastLimitVisible = isLimited;
+        positionPopup();
       }
     }
   };
@@ -378,10 +435,12 @@ export function createTilePopupController(): TilePopupController {
       const m = getMasterAt(state.grid, x, y);
       if (!m || (m.type !== "manual_furnace" && m.type !== "raw_input")) return;
       target = { x: m.mx, y: m.my };
-      render(state);
       box.classList.remove("hidden");
+      render(state);
+      positionPopup();
     },
     close,
+    reposition: positionPopup,
     getTarget(): GridPos | null {
       return target;
     },

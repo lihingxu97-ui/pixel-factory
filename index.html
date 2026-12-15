@@ -9,92 +9,8 @@
   <body>
     <!-- ==================== 底层：全屏锁死游戏主舞台 ==================== -->
     <main id="game-stage" class="game-stage">
-      <!-- ==================== 1. 生产区（全屏棋盘 + 左侧可折叠工坊建筑抽屉） ==================== -->
+      <!-- ==================== 1. 生产区（暖色像素画布 + 底部可收放胡桃木建造托盘） ==================== -->
       <section id="view-production" class="stage-view prod-stage">
-        <!-- 左侧可折叠炼金工坊建造面板 -->
-        <aside id="prod-toolbox" class="panel parchment-ornate prod-toolbox">
-          <button
-            id="btn-toggle-toolbox"
-            class="toolbox-toggle"
-            type="button"
-            title="折叠 / 展开工坊建筑录"
-            aria-label="折叠或展开建筑列表"
-          >
-            ◀
-          </button>
-
-          <div class="toolbox-scroll">
-            <div class="toolbox-section">
-              <div class="toolbox-head">
-                <span
-                  class="serif-title"
-                  style="font-size: 14px; font-weight: 800; color: var(--ink-main)"
-                >
-                  🛠️ 炼金工坊建筑录
-                </span>
-                <button id="btn-rotate" class="btn btn-sm" title="按 R 键旋转方向">
-                  旋转 (R):
-                  <span
-                    id="hud-dir"
-                    class="mono"
-                    style="color: var(--accent-amber); font-size: 13px"
-                    >→</span
-                  >
-                </button>
-              </div>
-
-              <div class="cat-tabs">
-                <button id="cat-io" data-cat="io" class="cat-tab active">进出口</button>
-                <button id="cat-belt" data-cat="belt" class="cat-tab">传送带</button>
-                <button id="cat-prod" data-cat="prod" class="cat-tab">生产建筑</button>
-              </div>
-
-              <div id="tool-list" class="tool-list"></div>
-
-              <div class="toolbox-actions">
-                <button id="btn-demolish" class="btn btn-sm" style="flex: 1">
-                  🗑️ 拆除工具 (100%返还)
-                </button>
-                <button id="btn-clear" class="btn btn-sm btn-rose">清空</button>
-              </div>
-            </div>
-
-            <!-- 格子检查器 -->
-            <div class="toolbox-inspector-box">
-              <div
-                class="serif-title"
-                style="
-                  font-weight: 800;
-                  color: var(--accent-teal);
-                  font-size: 12px;
-                  margin-bottom: 5px;
-                "
-              >
-                🔍 格子检查器与操作指南
-              </div>
-              <div
-                id="tile-inspector"
-                style="font-size: 12px; color: var(--ink-sub); min-height: 62px; line-height: 1.5"
-              >
-                移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
-              </div>
-              <div class="toolbox-legend">
-                • 点击棋盘上的
-                <b style="color: var(--accent-amber)">手动土炉 / 原料进口</b>
-                可弹出快捷操作菜单<br />
-                • <b style="color: var(--accent-teal)">青色 IN</b> = 入口方位，<b
-                  style="color: var(--accent-amber)"
-                  >琥珀 OUT</b
-                >
-                = 出口方位<br />
-                • <b style="color: var(--ink-main)">Space</b> 暂停规划 ·
-                <b style="color: var(--ink-main)">R 键</b> 旋转 ·
-                <b style="color: var(--ink-main)">右键</b> 整座拆除
-              </div>
-            </div>
-          </div>
-        </aside>
-
         <!-- 中央全屏 Canvas 工厂棋盘舞台 -->
         <div id="prod-canvas-stage" class="prod-canvas-stage">
           <div class="panel parchment-ornate canvas-frame">
@@ -103,7 +19,7 @@
                 ⚗️ 炼金工坊流水线棋盘
                 <b class="mono" style="color: var(--accent-amber); margin-left: 4px">16 × 10</b>
                 <span style="font-weight: 400; font-size: 11px; color: var(--ink-sub)">
-                  （每格 44px · 纯网格无物理引擎）
+                  （纯网格无物理引擎 · 点击土炉/原料进口可弹出快捷操作）
                 </span>
               </span>
               <div style="display: flex; gap: 12px; font-size: 11px; color: var(--ink-sub)">
@@ -125,7 +41,91 @@
           </div>
         </div>
 
-        <!-- 棋盘建筑悬浮快捷操作菜单（定位在舞台外层，打开时不挤压 Canvas 坐标） -->
+        <!-- 全屏暖胡桃木色径向暗角遮罩（不阻挡任何棋盘鼠标操作） -->
+        <div class="prod-vignette" aria-hidden="true"></div>
+
+        <!-- 左下角紧凑格子检查器 -->
+        <div class="panel parchment-ornate prod-inspector-pill" aria-label="格子检查器">
+          <div class="prod-inspector-head">
+            <span class="serif-title prod-inspector-title">🔍 格子检查器</span>
+            <span class="prod-inspector-ports">
+              <b style="color: var(--accent-teal)">IN</b> ·
+              <b style="color: var(--accent-amber)">OUT</b>
+            </span>
+          </div>
+          <div id="tile-inspector" class="prod-inspector-body">
+            移动鼠标到网格上查看建筑详情、进出端口或幽灵预览。
+          </div>
+        </div>
+
+        <!-- 底部居中悬浮：可收放胡桃木建造托盘（位于底部木质导航坞正上方） -->
+        <aside id="prod-toolbox" class="build-tray" aria-label="工坊建造托盘">
+          <button
+            id="btn-toggle-toolbox"
+            class="tray-handle"
+            type="button"
+            title="收起 / 展开建造托盘"
+            aria-expanded="true"
+          >
+            ▼ 收起建造托盘
+          </button>
+
+          <div class="build-tray-body">
+            <div class="tray-toolbar">
+              <div class="cat-tabs" role="tablist" aria-label="建造分类">
+                <button id="cat-io" data-cat="io" class="cat-tab active" type="button" role="tab">
+                  进出口
+                </button>
+                <button id="cat-belt" data-cat="belt" class="cat-tab" type="button" role="tab">
+                  传送带
+                </button>
+                <button id="cat-prod" data-cat="prod" class="cat-tab" type="button" role="tab">
+                  生产建筑
+                </button>
+                <button id="cat-func" data-cat="func" class="cat-tab" type="button" role="tab">
+                  功能建筑
+                </button>
+              </div>
+
+              <div class="tray-quick-actions">
+                <button id="btn-rotate" class="btn btn-sm" type="button" title="按 R 键旋转方向">
+                  旋转 (R):
+                  <span
+                    id="hud-dir"
+                    class="mono"
+                    style="color: var(--accent-amber); font-size: 13px"
+                    >→</span
+                  >
+                </button>
+                <button
+                  id="btn-demolish"
+                  class="btn btn-sm"
+                  type="button"
+                  title="左键拆除（100%返还造价）"
+                >
+                  🗑️ 拆除
+                </button>
+                <button id="btn-clear" class="btn btn-sm btn-rose" type="button">清空</button>
+              </div>
+            </div>
+
+            <div id="tool-list" class="tray-tool-list"></div>
+          </div>
+        </aside>
+
+        <!-- 建造按钮悬停羊皮纸属性浮卡 -->
+        <div
+          id="tray-tooltip"
+          class="panel parchment-ornate tray-tooltip hidden"
+          role="tooltip"
+        ></div>
+
+        <!-- 右下角极简半透明快捷键提示条 -->
+        <div class="prod-shortcuts-hint" aria-label="快捷键提示">
+          空格 暂停 · R 旋转 · 右键 拆除 · Esc 取消
+        </div>
+
+        <!-- 棋盘建筑悬浮双层黄铜羊皮纸快捷操作浮窗 -->
         <div id="tile-popup" class="panel parchment-ornate tile-popup hidden">
           <div class="tp-header">
             <span
@@ -135,54 +135,110 @@
             >
               快捷操作
             </span>
-            <button id="tile-popup-close" class="btn btn-sm">✕ 关闭</button>
+            <button id="tile-popup-close" class="btn btn-sm" type="button">✕ 关闭</button>
           </div>
           <div id="tile-popup-body" class="tp-body"></div>
         </div>
       </section>
 
-      <!-- ==================== 2. 工坊设施（安全区内独立滚动） ==================== -->
-      <section id="view-facilities" class="stage-view hidden">
-        <div class="view-scroll-shell">
-          <div class="view-inner">
-            <div class="panel parchment-ornate" style="padding: 16px">
-              <div class="section-head">
-                <div>
-                  <h2 class="serif-title" style="font-size: 16px; color: var(--accent-teal)">
-                    📦 仓储区槽位
-                    <span class="size-tag mono" style="margin-left: 6px">
-                      主建筑 <span id="fac-main-lv">Lv.1</span>
-                    </span>
-                  </h2>
-                  <p
-                    id="fac-storage-meta"
-                    style="font-size: 12px; color: var(--ink-sub); margin-top: 3px"
-                  >
-                    已用 0 / 4 槽
-                  </p>
-                </div>
-                <span style="font-size: 11px; color: var(--ink-sub)">
-                  已移出生产网格，不占用 16×10 产线空间（后续升级主建筑可扩展槽位上限）
-                </span>
+      <!-- ==================== 2. 工坊设施（左右双栏羊皮纸手账） ==================== -->
+      <section id="view-facilities" class="stage-view facilities-stage hidden">
+        <div class="facilities-journal-grid">
+          <!-- 左栏：仓储区槽位 -->
+          <article class="panel parchment-ornate fac-journal-page">
+            <header class="fac-page-header">
+              <div class="fac-page-title-row">
+                <h2 class="serif-title fac-page-title" style="color: var(--accent-teal)">
+                  📦 仓储区槽位
+                </h2>
+                <span class="size-tag mono">主建筑 <span id="fac-main-lv">Lv.1</span></span>
               </div>
-              <div id="storage-slots-grid" class="facility-grid"></div>
+              <span id="fac-storage-slots-badge" class="slot-badge slot-badge-teal mono"
+                >已用 0 / 4 槽</span
+              >
+            </header>
+
+            <div class="fac-overview-box">
+              <div class="fac-meter-row">
+                <span class="fac-meter-label">全局仓库总容量</span>
+                <div class="fac-meter-right">
+                  <span id="fac-storage-cap-text" class="mono fac-meter-val">25 / 30 格</span>
+                  <span id="fac-storage-status-tag" class="slot-badge slot-badge-teal">充裕</span>
+                </div>
+              </div>
+              <div class="bar-track fac-meter-track">
+                <div
+                  id="fac-storage-cap-bar"
+                  class="bar-fill"
+                  style="width: 83%; background: var(--accent-green)"
+                ></div>
+              </div>
+              <p id="fac-storage-meta" class="fac-overview-sub">
+                已移出生产网格，不占用 16×10 产线空间
+              </p>
             </div>
 
-            <div class="panel parchment-ornate" style="padding: 16px">
-              <div style="margin-bottom: 10px">
-                <h2 class="serif-title" style="font-size: 16px; color: var(--accent-amber)">
-                  ⚡ 能源区槽位与全局电网
+            <div id="storage-slots-grid" class="facility-grid fac-slots-scroll"></div>
+          </article>
+
+          <!-- 右栏：能源区槽位 -->
+          <article class="panel parchment-ornate fac-journal-page">
+            <header class="fac-page-header">
+              <div class="fac-page-title-row">
+                <h2 class="serif-title fac-page-title" style="color: var(--accent-amber)">
+                  ⚡ 能源区槽位
                 </h2>
-                <p
-                  id="fac-energy-meta"
-                  style="font-size: 12px; color: var(--accent-teal); margin-top: 3px"
+                <span id="fac-coal-warn-badge" class="slot-badge slot-badge-rose hidden"
+                  >🚨 缺煤停机</span
                 >
-                  已用 0 / 4 槽
-                </p>
               </div>
-              <div id="energy-slots-grid" class="facility-grid"></div>
+              <span id="fac-energy-slots-badge" class="slot-badge slot-badge-amber mono"
+                >已用 0 / 4 槽</span
+              >
+            </header>
+
+            <div class="fac-overview-box">
+              <div class="fac-meter-row">
+                <span class="fac-meter-label">实时电网出力</span>
+                <span id="fac-power-summary" class="mono fac-meter-val"
+                  >发电 0kW / 耗电 0kW · 效率 100%</span
+                >
+              </div>
+              <div class="bar-track fac-meter-track">
+                <div
+                  id="fac-power-bar"
+                  class="bar-fill"
+                  style="width: 100%; background: var(--accent-teal)"
+                ></div>
+              </div>
+
+              <div class="fac-meter-row" style="margin-top: 6px">
+                <span class="fac-meter-label">蓄电池储能 / 煤炭库存</span>
+                <span id="fac-battery-summary" class="mono fac-meter-val"
+                  >储能 0/0 kW·s · 余煤 10</span
+                >
+              </div>
+              <div class="bar-track fac-meter-track">
+                <div
+                  id="fac-battery-bar"
+                  class="bar-fill"
+                  style="width: 0%; background: var(--accent-teal)"
+                ></div>
+              </div>
+
+              <p id="fac-energy-meta" class="fac-overview-sub" style="color: var(--accent-teal)">
+                电网稳定供电中
+              </p>
             </div>
-          </div>
+
+            <div id="fac-coal-alert-strip" class="fac-coal-alert hidden">
+              <span id="fac-coal-alert-text"
+                >🔥 火力发电机缺煤停机！请前往【交易区】采购煤炭。</span
+              >
+            </div>
+
+            <div id="energy-slots-grid" class="facility-grid fac-slots-scroll"></div>
+          </article>
         </div>
       </section>
 

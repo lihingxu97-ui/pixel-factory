@@ -6,6 +6,11 @@ import type { TechId } from "./techs";
 export type BuildingCategory = "io" | "belt" | "prod";
 
 /**
+ * 底部建造托盘 4 大分类标签（含工坊功能建筑快捷入口）
+ */
+export type BuildTrayCategory = BuildingCategory | "func";
+
+/**
  * v0.5 生产网格建筑唯一标识
  */
 export type BuildingId =
@@ -51,15 +56,16 @@ export interface BuildingDef {
 }
 
 /**
- * 建筑分类标签配置
+ * 建筑分类标签配置（4 大分类）
  */
 export const BUILDING_CATEGORIES: readonly {
-  readonly id: BuildingCategory;
+  readonly id: BuildTrayCategory;
   readonly label: string;
 }[] = [
   { id: "io", label: "进出口" },
   { id: "belt", label: "传送带" },
   { id: "prod", label: "生产建筑" },
+  { id: "func", label: "功能建筑" },
 ];
 
 /**

@@ -7,7 +7,7 @@ import type { ToolId } from "../data/buildings";
 export interface RenderViewState {
   readonly state: GameState;
   readonly isPaused: boolean;
-  readonly selectedTool: ToolId;
+  readonly selectedTool: ToolId | null;
   readonly currentDir: Direction;
   readonly hoverCell: GridPos | null;
 }

@@ -24,7 +24,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * 绑定画布鼠标建造/拖拽/右键拆除，以及 Space/R 全局快捷键（输入框聚焦时自动忽略）
+ * 绑定画布鼠标建造/拖拽/右键拆除，以及 Space/R/Esc 全局快捷键（输入框聚焦时自动忽略）
  */
 export function bindCanvasAndKeyboardInput(
   canvas: HTMLCanvasElement,
@@ -35,6 +35,7 @@ export function bindCanvasAndKeyboardInput(
     isDraggableTool: () => boolean;
     onTogglePause: () => void;
     onRotate: () => void;
+    onCancel: () => void;
   },
 ): void {
   let isDragging = false;
@@ -78,6 +79,9 @@ export function bindCanvasAndKeyboardInput(
       handlers.onTogglePause();
     } else if (e.key === "r" || e.key === "R") {
       handlers.onRotate();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      handlers.onCancel();
     }
   });
 }

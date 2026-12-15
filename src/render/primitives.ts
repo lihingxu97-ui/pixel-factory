@@ -43,7 +43,7 @@ export function drawItemIcon(
   const r = radius;
   ctx.fillStyle = it.color;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-  ctx.strokeStyle = "#0b0d14";
+  ctx.strokeStyle = "#221914";
   ctx.lineWidth = r >= 10 ? 2 : 1.5;
   ctx.strokeRect(cx - r, cy - r, r * 2, r * 2);
   ctx.fillStyle = "rgba(255,255,255,0.4)";

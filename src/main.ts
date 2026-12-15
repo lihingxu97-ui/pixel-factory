@@ -19,7 +19,7 @@ import {
   sellItem,
   toggleContract,
 } from "./core/warehouse";
-import type { BuildingCategory, ToolId } from "./data/buildings";
+import type { BuildTrayCategory, ToolId } from "./data/buildings";
 import {
   GRID_H,
   GRID_W,
@@ -68,6 +68,7 @@ import {
 } from "./ui/research";
 import {
   bindSidebarEvents,
+  hideToolTooltip,
   renderCategoryTabs,
   renderToolList,
   updateDirIndicator,
@@ -94,8 +95,8 @@ const prodViewEl = getEl<HTMLElement>("view-production");
 let state = createStarterGameState();
 let activeNav: DockNavId = "production";
 let activeTab: TabId = "production";
-let activeCat: BuildingCategory = "prod";
-let selectedTool: ToolId = "manual_furnace";
+let activeCat: BuildTrayCategory = "prod";
+let selectedTool: ToolId | null = "manual_furnace";
 let currentDir: Direction = 1;
 let isPaused = false;
 let speedMult: SpeedMultiplier = 1;
@@ -121,16 +122,18 @@ const renderController = createCanvasRenderController(
 );
 
 /**
- * 根据生产区安全区实时尺寸按整格像素比例缩放 16:10 棋盘，保证缩放后点击定位 100% 精确
+ * 根据生产区安全区实时尺寸按整格像素比例缩放 16:10 棋盘，保证缩放与托盘收放后点击定位 100% 精确
  */
 function fitFactoryCanvas(): void {
   if (activeTab !== "production") return;
   const stageStyle = getComputedStyle(canvasStageEl);
   const padL = parseFloat(stageStyle.paddingLeft) || 0;
   const padR = parseFloat(stageStyle.paddingRight) || 0;
-  const availW = Math.max(320, canvasStageEl.clientWidth - padL - padR - 48);
-  const headerH = canvasHeaderEl.offsetHeight || 28;
-  const availH = Math.max(200, canvasStageEl.clientHeight - headerH - 54);
+  const padT = parseFloat(stageStyle.paddingTop) || 0;
+  const padB = parseFloat(stageStyle.paddingBottom) || 0;
+  const availW = Math.max(320, canvasStageEl.clientWidth - padL - padR - 44);
+  const headerH = canvasHeaderEl.offsetHeight || 26;
+  const availH = Math.max(200, canvasStageEl.clientHeight - padT - padB - headerH - 42);
 
   const tilePx = Math.max(
     20,
@@ -138,6 +141,9 @@ function fitFactoryCanvas(): void {
   );
   canvas.style.width = `${tilePx * GRID_W}px`;
   canvas.style.height = `${tilePx * GRID_H}px`;
+  if (tilePopup.getTarget()) {
+    tilePopup.reposition();
+  }
 }
 
 function refreshActiveTab(): void {
@@ -164,6 +170,7 @@ function switchTab(nav: DockNavId): void {
     renderController.start();
     updateStatusBadge(isPaused, activeTab);
   } else {
+    hideToolTooltip();
     renderController.stop();
     updateStatusBadge(isPaused, activeTab);
     if (activeTab === "market") {
@@ -200,15 +207,24 @@ function rotateDir(): void {
   updateDirIndicator(currentDir);
 }
 
-function selectCategory(cat: BuildingCategory): void {
+function selectCategory(cat: BuildTrayCategory): void {
   activeCat = cat;
   renderCategoryTabs(activeCat);
   renderToolList(state, activeCat, selectedTool);
 }
 
-function selectTool(tool: ToolId): void {
+function selectTool(tool: ToolId | null): void {
   selectedTool = tool;
   renderToolList(state, activeCat, selectedTool);
+}
+
+function handleCancel(): void {
+  if (tilePopup.getTarget()) {
+    tilePopup.close();
+  }
+  if (selectedTool !== null) {
+    selectTool(null);
+  }
 }
 
 function handleDemolish(x: number, y: number): void {
@@ -235,7 +251,7 @@ function handlePlace(x: number, y: number, isDrag: boolean): void {
     return;
   }
 
-  // 非拖拽单击已存在的手动土炉或原料进口时，直接打开快捷操作菜单
+  // 非拖拽单击已存在的手动土炉或原料进口时，直接打开快捷操作菜单（无选中工具时同样生效）
   if (!isDrag) {
     const existing = getMasterAt(state.grid, x, y);
     if (existing && (existing.type === "manual_furnace" || existing.type === "raw_input")) {
@@ -244,6 +260,8 @@ function handlePlace(x: number, y: number, isDrag: boolean): void {
       return;
     }
   }
+
+  if (!selectedTool) return;
 
   const res = placeBuilding(state, selectedTool, x, y, currentDir);
   if (!res.placed) {
@@ -312,6 +330,13 @@ bindSidebarEvents({
   onRotate: rotateDir,
   onSelectCategory: selectCategory,
   onSelectTool: selectTool,
+  onSelectFacility: () => {
+    switchTab("facilities");
+    showToast("🏗️ 已前往【工坊设施】，请选择空闲槽位部署", "teal");
+  },
+  onLockedToolClick: (reqName) => {
+    showToast(`🔒 尚未解锁，请先在【研究所】研发【${reqName}】`, "rose");
+  },
   onOpenClearModal: openClearModal,
 });
 
@@ -328,6 +353,7 @@ bindCanvasAndKeyboardInput(canvas, {
     selectedTool === "conveyor" || selectedTool === "fast_conveyor" || selectedTool === "demolish",
   onTogglePause: togglePause,
   onRotate: rotateDir,
+  onCancel: handleCancel,
 });
 
 tilePopup.bindEvents({
@@ -534,22 +560,29 @@ social.bindEvents({
 
 toggleToolboxBtn.addEventListener("click", () => {
   isToolboxCollapsed = !isToolboxCollapsed;
-  toolboxEl.classList.toggle("prod-toolbox-collapsed", isToolboxCollapsed);
-  prodViewEl.classList.toggle("prod-stage-expanded", isToolboxCollapsed);
-  toggleToolboxBtn.textContent = isToolboxCollapsed ? "▶" : "◀";
+  toolboxEl.classList.toggle("build-tray-collapsed", isToolboxCollapsed);
+  prodViewEl.classList.toggle("prod-stage-tray-collapsed", isToolboxCollapsed);
+  toggleToolboxBtn.textContent = isToolboxCollapsed ? "▲ 展开建造托盘" : "▼ 收起建造托盘";
+  toggleToolboxBtn.setAttribute("aria-expanded", isToolboxCollapsed ? "false" : "true");
+  hideToolTooltip();
   fitFactoryCanvas();
-  setTimeout(fitFactoryCanvas, 240);
+  setTimeout(() => {
+    fitFactoryCanvas();
+    tilePopup.reposition();
+  }, 240);
 });
 
 canvasStageEl.addEventListener("transitionend", (e) => {
-  if (e.propertyName === "padding-left") {
+  if (e.propertyName === "padding-bottom" || e.propertyName === "padding-top") {
     fitFactoryCanvas();
+    tilePopup.reposition();
   }
 });
 
 window.addEventListener("resize", () => {
   if (activeTab === "production") {
     fitFactoryCanvas();
+    tilePopup.reposition();
   } else if (activeTab === "research") {
     redrawTechTreeLines(state);
   }

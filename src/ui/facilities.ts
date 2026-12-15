@@ -21,6 +21,7 @@ import { getEl } from "./dom";
 
 type CachedSlotEntry =
   | {
+      readonly kind: "empty";
       readonly key: "empty";
       readonly root: HTMLDivElement;
       readonly buildBtns: readonly {
@@ -30,6 +31,7 @@ type CachedSlotEntry =
       }[];
     }
   | {
+      readonly kind: "occupied";
       readonly key: string;
       readonly root: HTMLDivElement;
       readonly badgeEl: HTMLSpanElement;
@@ -84,14 +86,16 @@ function createSlotEntry(
     if (def.upgradeTo && def.upgradeCost !== undefined) {
       const targetDef = FACILITIES[def.upgradeTo];
       upgradeBtn = document.createElement("button");
+      upgradeBtn.type = "button";
       upgradeBtn.dataset.facUpgradeZone = zone;
       upgradeBtn.dataset.facUpgradeSlot = String(idx);
       upgradeBtn.className = "btn btn-sm btn-amber";
-      upgradeBtn.textContent = `⬆️ 升级为${targetDef.name} (${def.upgradeCost}G · +${targetDef.warehouseCapBonus}库容)`;
+      upgradeBtn.textContent = `⬆️ 升级${targetDef.name} (${def.upgradeCost}G · +${targetDef.warehouseCapBonus}库容)`;
       actionWrap.appendChild(upgradeBtn);
     }
 
     const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
     removeBtn.dataset.facRemoveZone = zone;
     removeBtn.dataset.facSlot = String(idx);
     removeBtn.className = "btn btn-sm btn-rose";
@@ -99,7 +103,7 @@ function createSlotEntry(
     actionWrap.appendChild(removeBtn);
 
     card.append(topWrap, actionWrap);
-    return { key: slotKey, root: card, badgeEl, descEl, upgradeBtn };
+    return { kind: "occupied", key: slotKey, root: card, badgeEl, descEl, upgradeBtn };
   }
 
   card.className = "slot-card slot-empty";
@@ -108,9 +112,7 @@ function createSlotEntry(
   const descEl = document.createElement("div");
   descEl.className = "slot-desc";
   descEl.textContent =
-    zone === "storage"
-      ? "可部署仓储设施以扩充全局仓库上限。"
-      : "选择一种发电或储能设施部署至本槽位：";
+    zone === "storage" ? "可部署仓储设施以扩充全局仓库上限。" : "选择发电或储能设施部署至本槽位：";
   topWrap.append(header, descEl);
 
   const actions = document.createElement("div");
@@ -119,6 +121,7 @@ function createSlotEntry(
   const defs = zone === "storage" ? STORAGE_FACILITIES : ENERGY_FACILITIES;
   const buildBtns = defs.map((def) => {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.dataset.facBuildZone = zone;
     btn.dataset.facSlot = String(idx);
     btn.dataset.facId = def.id;
@@ -140,47 +143,56 @@ function createSlotEntry(
   });
 
   card.append(topWrap, actions);
-  return { key: "empty", root: card, buildBtns };
+  return { kind: "empty", key: "empty", root: card, buildBtns };
 }
 
 function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state: GameState): void {
-  if (entry.key === "empty" || !slot) {
-    if (entry.key === "empty") {
-      for (const item of entry.buildBtns) {
-        const def = item.def;
-        const unlocked = isFacilityUnlocked(state, def.id);
-        const reqName = def.requiredTech ? TECHS[def.requiredTech].name : "";
-        item.btn.disabled = !unlocked || state.gold < def.cost;
-        if (item.rightEl) {
-          if (!unlocked) {
-            item.rightEl.textContent = `🔒 需【${reqName}】`;
-            item.rightEl.style.color = "var(--accent-red)";
-          } else {
-            const tag = def.warehouseCapBonus
-              ? `+${def.warehouseCapBonus}库容`
-              : def.id === "coal_generator"
-                ? `+${getCoalGeneratorPowerKw(state)}kW`
-                : def.powerGenKw
-                  ? `+${def.powerGenKw}kW`
-                  : `${def.batteryCapKws}kW·s`;
-            item.rightEl.textContent = `${def.cost}G · ${tag}`;
-            item.rightEl.style.color =
-              def.id === "basic_warehouse" ? "var(--ink-on-wood)" : "var(--accent-amber)";
-          }
+  if (entry.kind === "empty") {
+    for (const item of entry.buildBtns) {
+      const def = item.def;
+      const unlocked = isFacilityUnlocked(state, def.id);
+      const reqName = def.requiredTech ? TECHS[def.requiredTech].name : "";
+      item.btn.disabled = !unlocked || state.gold < def.cost;
+      if (item.rightEl) {
+        if (!unlocked) {
+          item.rightEl.textContent = `🔒 需【${reqName}】`;
+          item.rightEl.style.color = "var(--accent-red)";
+        } else {
+          const tag = def.warehouseCapBonus
+            ? `+${def.warehouseCapBonus}库容`
+            : def.id === "coal_generator"
+              ? `+${getCoalGeneratorPowerKw(state)}kW`
+              : def.powerGenKw
+                ? `+${def.powerGenKw}kW`
+                : `${def.batteryCapKws}kW·s`;
+          item.rightEl.textContent = `${def.cost}G · ${tag}`;
+          item.rightEl.style.color =
+            def.id === "basic_warehouse" ? "var(--ink-on-wood)" : "var(--accent-amber)";
         }
       }
     }
     return;
   }
 
+  if (!slot) return;
+
   const def = FACILITIES[slot.facilityId];
   const p = state.power;
   entry.root.classList.toggle("slot-warn", slot.outOfFuel);
 
   if (entry.upgradeBtn && def.upgradeTo && def.upgradeCost !== undefined) {
+    const targetDef = FACILITIES[def.upgradeTo];
     const canUpgradeTech = isFacilityUnlocked(state, def.upgradeTo);
-    entry.upgradeBtn.classList.toggle("hidden", !canUpgradeTech);
-    entry.upgradeBtn.disabled = !canUpgradeTech || state.gold < def.upgradeCost;
+    if (!canUpgradeTech) {
+      const reqName = targetDef.requiredTech ? TECHS[targetDef.requiredTech].name : "仓储扩容";
+      entry.upgradeBtn.className = "btn btn-sm";
+      entry.upgradeBtn.disabled = true;
+      entry.upgradeBtn.textContent = `🔒 升级${targetDef.name} (需【${reqName}】)`;
+    } else {
+      entry.upgradeBtn.className = "btn btn-sm btn-amber";
+      entry.upgradeBtn.disabled = state.gold < def.upgradeCost;
+      entry.upgradeBtn.textContent = `⬆️ 升级${targetDef.name} (${def.upgradeCost}G · +${targetDef.warehouseCapBonus}库容)`;
+    }
   }
 
   if (slot.facilityId === "basic_warehouse" || slot.facilityId === "transit_warehouse") {
@@ -197,7 +209,7 @@ function patchSlotEntry(entry: CachedSlotEntry, slot: FacilitySlot | null, state
     const intervalSec = Math.round(interval / 1000);
     if (slot.outOfFuel) {
       entry.badgeEl.className = "slot-badge slot-badge-rose";
-      entry.badgeEl.textContent = "缺煤停机";
+      entry.badgeEl.textContent = "🚨 缺煤停机";
       entry.descEl.innerHTML = `<b style="color:var(--rose)">全局仓库煤炭不足！</b>请去【交易区】采购煤炭（当前 ${state.warehouse.coal || 0}）。`;
     } else if (slot.isFueled) {
       const leftSec = Math.max(0, (interval - slot.fuelTimerMs) / 1000).toFixed(1);
@@ -261,7 +273,7 @@ function syncZoneGrid(
 }
 
 /**
- * 渲染独立【工坊设施】面板（仓储区 + 能源区槽位就地更新，支持科技解锁、仓库升级与热能优化显示）
+ * 渲染独立【工坊设施】双栏羊皮纸手账面板（左栏仓储总览与槽位、右栏电力/蓄电池与缺煤警示）
  */
 export function renderFacilities(state: GameState): void {
   const storageLimit = getFacilitySlotLimit(state, "storage");
@@ -269,15 +281,86 @@ export function renderFacilities(state: GameState): void {
   const storageUsed = getStorageFacilityCount(state);
   const energyUsed = getEnergyFacilityCount(state);
 
+  // 1. 左栏：仓储区总览与总容量条
   getEl("fac-main-lv").textContent = `Lv.${state.mainBuildingLevel}`;
-  getEl("fac-storage-meta").textContent =
-    `已用 ${storageUsed} / ${storageLimit} 槽 · 仓库扩容 +${getStorageFacilityCapBonus(state)}（总库容 ${getWarehouseUsed(state)}/${getWarehouseCap(state)}）`;
+  getEl("fac-storage-slots-badge").textContent = `已用 ${storageUsed} / ${storageLimit} 槽`;
 
+  const whUsed = getWarehouseUsed(state);
+  const whCap = getWarehouseCap(state);
+  const whPct = whCap > 0 ? Math.min(100, (whUsed / whCap) * 100) : 0;
+  const bonus = getStorageFacilityCapBonus(state);
+
+  getEl("fac-storage-cap-text").textContent = `${whUsed} / ${whCap} 格（设施加成 +${bonus}）`;
+  const capBar = getEl("fac-storage-cap-bar");
+  capBar.style.width = `${whPct}%`;
+
+  const statusTag = getEl("fac-storage-status-tag");
+  if (whUsed >= whCap) {
+    capBar.style.background = "var(--accent-red)";
+    statusTag.className = "slot-badge slot-badge-rose";
+    statusTag.textContent = "🚨 已爆仓";
+  } else if (whPct >= 80) {
+    capBar.style.background = "var(--accent-amber)";
+    statusTag.className = "slot-badge slot-badge-amber";
+    statusTag.textContent = "⚠️ 将满";
+  } else {
+    capBar.style.background = "var(--accent-green)";
+    statusTag.className = "slot-badge slot-badge-teal";
+    statusTag.textContent = "充裕";
+  }
+
+  getEl("fac-storage-meta").textContent =
+    `主建筑 Lv.${state.mainBuildingLevel} 提供 ${storageLimit} 槽 · 不占用 16×10 产线空间`;
+
+  // 2. 右栏：能源区电力/蓄电池概览与缺煤警示
   const p = state.power;
   const effPct = Math.round(p.efficiency * 100);
+  const genDisplay = Math.round(p.genKw);
+  const demandDisplay = Math.round(p.demandKw);
+  const supplyRatio =
+    demandDisplay > 0
+      ? Math.min(100, (p.supplyKw / demandDisplay) * 100)
+      : genDisplay > 0
+        ? 100
+        : 0;
+
+  getEl("fac-energy-slots-badge").textContent = `已用 ${energyUsed} / ${energyLimit} 槽`;
+  getEl("fac-power-summary").textContent =
+    `发电 ${genDisplay}kW / 耗电 ${demandDisplay}kW · 效率 ${effPct}%`;
+
+  const powerBar = getEl("fac-power-bar");
+  powerBar.style.width = `${supplyRatio}%`;
+  powerBar.style.background = p.isLowPower ? "var(--accent-red)" : "var(--accent-teal)";
+
+  const batPct =
+    p.batteryCapKws > 0 ? Math.min(100, (p.batteryStoredKws / p.batteryCapKws) * 100) : 0;
+  getEl("fac-battery-summary").textContent =
+    `储能 ${Math.round(p.batteryStoredKws)}/${Math.round(p.batteryCapKws)} kW·s · 余煤 ${state.warehouse.coal || 0}`;
+  const batBar = getEl("fac-battery-bar");
+  batBar.style.width = `${batPct}%`;
+  batBar.style.background = p.batteryNetKw < -0.05 ? "var(--accent-amber)" : "var(--accent-teal)";
+
+  const outOfFuelCount = state.facilities.energy.filter(
+    (s) => s?.facilityId === "coal_generator" && s.outOfFuel,
+  ).length;
+  const coalWarnBadge = getEl("fac-coal-warn-badge");
+  coalWarnBadge.classList.toggle("hidden", outOfFuelCount === 0);
+  coalWarnBadge.textContent = `🚨 ${outOfFuelCount}座缺煤`;
+
+  const coalAlertStrip = getEl("fac-coal-alert-strip");
+  coalAlertStrip.classList.toggle("hidden", outOfFuelCount === 0);
+  if (outOfFuelCount > 0) {
+    getEl("fac-coal-alert-text").textContent =
+      `已有 ${outOfFuelCount} 座火力发电机缺煤停机（余煤 ${state.warehouse.coal || 0}），请前往【交易区】采购煤炭！`;
+  }
+
   const energyMeta = getEl("fac-energy-meta");
-  energyMeta.textContent = `已用 ${energyUsed} / ${energyLimit} 槽 · 发电 ${Math.round(p.genKw)}kW / 耗电 ${Math.round(p.demandKw)}kW · 效率 ${effPct}% · 储能 ${Math.round(p.batteryStoredKws)}/${Math.round(p.batteryCapKws)} kW·s`;
-  energyMeta.style.color = p.isLowPower ? "var(--rose)" : "var(--teal-light)";
+  energyMeta.textContent = p.isLowPower
+    ? `⚠️ 电网欠电降速运行中（当前效率 ${effPct}%），请补充发电或蓄电池`
+    : outOfFuelCount > 0
+      ? `🚨 请及时补充煤炭恢复火电机组出力`
+      : `电网稳定供电中（余电自动充入蓄电池）`;
+  energyMeta.style.color = p.isLowPower || outOfFuelCount > 0 ? "var(--rose)" : "var(--teal-light)";
 
   syncZoneGrid(
     "storage",
